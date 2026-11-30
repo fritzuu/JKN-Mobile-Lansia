@@ -1,0 +1,11 @@
+# Dependencies & build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# OS & editor files
+.DS_Store
+*.log
+
+# Raw reference screenshots containing real personal data (NIK / KIS / address)
+jkn/
