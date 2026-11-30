@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: "Atkinson Hyperlegible Next", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    --bg-paper: #FAF9F2;
+    --bg-card: #FFFFFF;
+    --ink-primary: #0F172A;
+    --ink-secondary: #334155;
+    --brand-primary: #03543F;
+    --brand-secondary: #0A4D8C;
+    --danger-primary: #991B1B;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: #E2E8F0;
+    color: var(--ink-primary);
+    -webkit-font-smoothing: antialiased;
+  }
+}
