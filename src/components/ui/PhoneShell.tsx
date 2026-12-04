@@ -1,40 +1,69 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { CreditCard, HelpCircle, Home, Ticket, Volume2, VolumeX } from 'lucide-react';
-import type { TabRoute, TextScale } from '../../schemas/jknSchemas.ts';
+import { ArrowLeft, Bell, Home, LayoutGrid, User } from 'lucide-react';
+import type {
+  AccessibilityPreset,
+  ElderPrefs,
+  TabRoute,
+  TextScale,
+} from '../../schemas/jknSchemas.ts';
+import { ElderSettingsSheet } from './ElderSettingsSheet.tsx';
 
 interface PhoneShellProps {
   activeTab: TabRoute;
-  textScale: TextScale;
-  autoVoice: boolean;
-  hasActiveTicket: boolean;
+  pageTitle?: string | null;
+  prefs: ElderPrefs;
+  notificationCount: number;
   isAuthenticated: boolean;
+  showComfortDrawer: boolean;
   scrollResetKey: string;
   onNavigateTab: (tab: TabRoute) => void;
-  onToggleTextScale: () => void;
+  onBackFromSubScreen?: () => void;
+  onGoHome: () => void;
+  onSetTextScale: (scale: TextScale) => void;
+  onApplyPreset: (preset: AccessibilityPreset) => void;
+  onToggleWarmAntiGlare: () => void;
+  onToggleHighContrastBorders: () => void;
+  onToggleLargeTouchSpacing: () => void;
+  onToggleReduceMotion: () => void;
   onToggleVoice: () => void;
+  onToggleTactile: () => void;
+  onSpeakSettingsGuide: () => void;
+  onCloseComfortDrawer: () => void;
   children: ReactNode;
 }
 
 const NAV_ITEMS: readonly { id: TabRoute; label: string; Icon: typeof Home }[] = [
   { id: 'beranda', label: 'Beranda', Icon: Home },
-  { id: 'tiket', label: 'Tiket', Icon: Ticket },
-  { id: 'kartu', label: 'Kartu', Icon: CreditCard },
-  { id: 'bantuan', label: 'Bantuan', Icon: HelpCircle },
+  { id: 'menu', label: 'Menu Lainnya', Icon: LayoutGrid },
+  { id: 'notifikasi', label: 'Notifikasi', Icon: Bell },
+  { id: 'profil', label: 'Profil', Icon: User },
 ];
 
 export function PhoneShell({
   activeTab,
-  textScale,
-  autoVoice,
-  hasActiveTicket,
+  pageTitle = null,
+  prefs,
+  notificationCount,
   isAuthenticated,
+  showComfortDrawer,
   scrollResetKey,
   onNavigateTab,
-  onToggleTextScale,
+  onBackFromSubScreen,
+  onGoHome,
+  onSetTextScale,
+  onApplyPreset,
+  onToggleWarmAntiGlare,
+  onToggleHighContrastBorders,
+  onToggleLargeTouchSpacing,
+  onToggleReduceMotion,
   onToggleVoice,
+  onToggleTactile,
+  onSpeakSettingsGuide,
+  onCloseComfortDrawer,
   children,
 }: PhoneShellProps) {
-  const isEkstra = textScale === 'ekstra';
+  const isEkstra = prefs.textScale === 'ekstra' || prefs.textScale === 'jumbo';
+  const isJumbo = prefs.textScale === 'jumbo';
   const mainRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -47,67 +76,91 @@ export function PhoneShell({
     }
   }, [scrollResetKey]);
 
+  const showTopNavHeader = isAuthenticated && (pageTitle !== null || activeTab !== 'beranda');
+
   return (
     <div
       data-testid="phone-shell"
-      className="w-full max-w-[430px] h-dvh lg:h-[844px] lg:max-h-[92vh] bg-[#FAF9F2] text-[#0F172A] lg:rounded-[36px] lg:border-[6px] lg:border-[#1E293B] lg:shadow-2xl flex flex-col overflow-hidden relative"
+      data-text-scale={prefs.textScale}
+      data-warm={String(prefs.warmAntiGlare)}
+      data-contrast={String(prefs.highContrastBorders)}
+      data-tremor={String(prefs.largeTouchSpacing)}
+      data-reduce-motion={String(prefs.reduceMotion)}
+      className="w-full max-w-[430px] h-dvh lg:h-[844px] lg:max-h-[92vh] bg-[#F2F6FC] text-[#0F172A] lg:rounded-[38px] lg:border-[6px] lg:border-[#1E293B] lg:shadow-2xl flex flex-col overflow-hidden relative"
     >
-      {/* Permanent Accessibility Bar — text labels always visible on mobile */}
-      <header className="bg-white border-b-2 border-[#CBD5E1] px-3.5 py-3 flex items-center justify-between gap-2 shrink-0">
-        <div className="min-w-0">
-          <span className="inline-block px-2.5 py-1 rounded-lg bg-[#03543F] text-white text-[13px] font-extrabold tracking-wide">
-            JKN LANSIA
-          </span>
-          <p className="text-[13px] font-bold text-[#334155] mt-0.5 truncate">
-            Tampilan Jelas
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
+      {/* Clean Mobile JKN Sub-screen Header (< Title | Home) */}
+      {showTopNavHeader ? (
+        <header className="bg-[#FFFFFF] border-b border-[#CBD5E1] px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
-            onClick={onToggleTextScale}
-            aria-label={`Ubah ukuran teks. Saat ini ${isEkstra ? 'Ekstra Besar' : 'Besar'}`}
-            className="min-h-[56px] px-3 py-2 rounded-xl border-2 border-[#0F172A] bg-white hover:bg-[#F1F5F9] text-[#0F172A] font-extrabold text-[15px] flex items-center gap-1.5 cursor-pointer focus-visible:outline-4 focus-visible:outline-[#0A4D8C]"
+            onClick={onBackFromSubScreen ?? onGoHome}
+            aria-label="Kembali"
+            className="min-h-[48px] min-w-[48px] rounded-2xl bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-4 focus-visible:outline-[#0A56B3]"
           >
-            <span aria-hidden="true">Aa</span>
-            <span>{isEkstra ? 'Ekstra' : 'Besar'}</span>
+            <ArrowLeft className="w-6 h-6" aria-hidden="true" />
           </button>
+
+          <h1
+            className={`${isJumbo ? 'text-[20px]' : 'text-[19px]'} font-extrabold text-[#0F172A] text-center leading-tight break-words px-1`}
+          >
+            {pageTitle ??
+              (activeTab === 'menu'
+                ? 'Menu Lainnya'
+                : activeTab === 'notifikasi'
+                  ? 'Notifikasi'
+                  : 'Profil Peserta')}
+          </h1>
 
           <button
             type="button"
-            onClick={onToggleVoice}
-            aria-pressed={autoVoice}
-            aria-label={autoVoice ? 'Matikan panduan suara' : 'Aktifkan panduan suara'}
-            className={`min-h-[56px] px-3 py-2 rounded-xl border-2 font-extrabold text-[15px] flex items-center justify-center gap-1.5 cursor-pointer focus-visible:outline-4 focus-visible:outline-[#0A4D8C] ${
-              autoVoice
-                ? 'bg-[#0A4D8C] text-white border-[#073766]'
-                : 'bg-white text-[#0F172A] border-[#0F172A] hover:bg-[#F1F5F9]'
-            }`}
+            onClick={onGoHome}
+            aria-label="Ke Beranda"
+            className="min-h-[48px] min-w-[48px] rounded-2xl bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#0A56B3] flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-4 focus-visible:outline-[#0A56B3]"
           >
-            {autoVoice ? (
-              <Volume2 className="w-5 h-5 shrink-0" aria-hidden="true" />
-            ) : (
-              <VolumeX className="w-5 h-5 shrink-0" aria-hidden="true" />
-            )}
-            <span>Suara</span>
+            <Home className="w-6 h-6" aria-hidden="true" />
           </button>
-        </div>
-      </header>
+        </header>
+      ) : null}
 
       {/* Scrollable Screen Body */}
-      <main ref={mainRef} className="flex-1 overflow-y-auto px-4 py-5 space-y-5">
+      <main
+        ref={mainRef}
+        className={`flex-1 overflow-y-auto overflow-x-hidden ${
+          showTopNavHeader ? 'p-4' : 'pb-4'
+        } space-y-4`}
+      >
         {children}
       </main>
 
+      {/* Senior-Adapted Accessibility & Special-Condition Settings Sheet */}
+      <ElderSettingsSheet
+        open={showComfortDrawer}
+        prefs={prefs}
+        onClose={onCloseComfortDrawer}
+        onSetTextScale={onSetTextScale}
+        onApplyPreset={onApplyPreset}
+        onToggleWarmAntiGlare={onToggleWarmAntiGlare}
+        onToggleHighContrastBorders={onToggleHighContrastBorders}
+        onToggleLargeTouchSpacing={onToggleLargeTouchSpacing}
+        onToggleReduceMotion={onToggleReduceMotion}
+        onToggleVoice={onToggleVoice}
+        onToggleTactile={onToggleTactile}
+        onSpeakGuide={onSpeakSettingsGuide}
+      />
+
+      {/* Clean Adaptive Bottom Navigation (2x2 in Jumbo so zero text ever clips) */}
       {isAuthenticated ? (
         <nav
-          aria-label="Navigasi Utama"
-          className="bg-white border-t-2 border-[#CBD5E1] px-2 py-2 grid grid-cols-4 gap-2 shrink-0"
+          aria-label="Menu Utama"
+          className={`bg-[#FFFFFF] border-t border-[#CBD5E1] shrink-0 shadow-[0_-4px_12px_rgba(15,23,42,0.05)] ${
+            isJumbo
+              ? 'px-2.5 py-2 grid grid-cols-2 gap-1.5'
+              : 'px-2 py-2 grid grid-cols-[0.92fr_1.28fr_1fr_0.8fr] gap-1'
+          }`}
         >
           {NAV_ITEMS.map(({ id, label, Icon }) => {
-            const isActive = activeTab === id;
-            const showDot = id === 'tiket' && hasActiveTicket;
+            const active = activeTab === id;
+            const showBadge = id === 'notifikasi' && notificationCount > 0;
             return (
               <button
                 key={id}
@@ -115,23 +168,31 @@ export function PhoneShell({
                 onClick={() => {
                   onNavigateTab(id);
                 }}
-                aria-current={isActive ? 'page' : undefined}
-                className={`min-h-[64px] rounded-2xl border-2 flex flex-col items-center justify-center gap-1 px-1 py-2 font-extrabold transition-colors cursor-pointer relative focus-visible:outline-4 focus-visible:outline-[#0A4D8C] ${
-                  isActive
-                    ? 'bg-[#03543F] text-white border-[#023E2E]'
-                    : 'bg-[#FAF9F2] text-[#0F172A] border-[#CBD5E1] hover:bg-[#E2E8F0]'
-                } ${isEkstra ? 'text-[17px]' : 'text-[15px]'}`}
+                aria-current={active ? 'page' : undefined}
+                className={`rounded-2xl font-extrabold relative cursor-pointer focus-visible:outline-4 focus-visible:outline-[#0A56B3] ${
+                  isJumbo
+                    ? 'min-h-[56px] px-3 py-2 flex flex-row items-center justify-center gap-2 text-[17px]'
+                    : `min-h-[60px] px-1 py-1.5 flex flex-col items-center justify-center gap-1 ${
+                        isEkstra ? 'text-[15px]' : 'text-[13.5px]'
+                      }`
+                } ${
+                  active
+                    ? 'text-[#0A56B3] bg-[#EFF6FF]'
+                    : 'text-[#475569] bg-transparent hover:bg-[#F8FAFC]'
+                }`}
               >
-                <Icon className="w-6 h-6 shrink-0" aria-hidden="true" />
-                <span>{label}</span>
-                {showDot ? (
-                  <span
-                    aria-label="Ada tiket aktif"
-                    className={`absolute top-1.5 right-2 w-3.5 h-3.5 rounded-full border-2 ${
-                      isActive ? 'bg-[#FACC15] border-white' : 'bg-[#03543F] border-white'
-                    }`}
-                  />
-                ) : null}
+                <div className="relative shrink-0">
+                  <Icon className="w-6 h-6" aria-hidden="true" />
+                  {showBadge ? (
+                    <span
+                      aria-label={`${String(notificationCount)} notifikasi baru`}
+                      className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#B91C1C] text-white text-[11px] font-black flex items-center justify-center"
+                    >
+                      {notificationCount}
+                    </span>
+                  ) : null}
+                </div>
+                <span className="leading-[1.15] text-center">{label}</span>
               </button>
             );
           })}

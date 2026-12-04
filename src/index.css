@@ -3,19 +3,88 @@
 @layer base {
   :root {
     --font-sans: "Atkinson Hyperlegible Next", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-    --bg-paper: #FAF9F2;
+    --bg-showcase: #E6EEF8;
+    --bg-canvas: #F2F6FC;
     --bg-card: #FFFFFF;
     --ink-primary: #0F172A;
     --ink-secondary: #334155;
-    --brand-primary: #03543F;
-    --brand-secondary: #0A4D8C;
-    --danger-primary: #991B1B;
+    --brand-jkn: #0A56B3;
+    --brand-jkn-sky: #0284C7;
+    --medical-green: #03543F;
+    --warm-amber: #B45309;
+    --danger-red: #B91C1C;
+    --border-soft: #CBD5E1;
   }
 
   html {
     font-family: var(--font-sans);
-    background-color: #E2E8F0;
+    background-color: var(--bg-showcase);
     color: var(--ink-primary);
     -webkit-font-smoothing: antialiased;
   }
+
+  body {
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Scoped Senior Condition Adjustments applied cleanly to PhoneShell */
+[data-testid="phone-shell"][data-warm="true"] {
+  background-color: #FAF6EE;
+}
+
+[data-testid="phone-shell"][data-warm="true"] main {
+  background-color: #FAF6EE;
+}
+
+[data-testid="phone-shell"][data-warm="true"] .hero-wave-surface {
+  filter: sepia(0.24) saturate(0.82) brightness(0.98);
+}
+
+[data-testid="phone-shell"][data-warm="true"] .bg-\[\#FFFFFF\],
+[data-testid="phone-shell"][data-warm="true"] .bg-\[\#F8FAFC\] {
+  background-color: #FFFDF7;
+}
+
+[data-testid="phone-shell"][data-warm="true"] nav {
+  background-color: #FFFDF7;
+}
+
+[data-testid="phone-shell"][data-contrast="true"] main :is(button, article, input, [role="status"]) {
+  border-width: 2px;
+  border-color: #0F172A;
+}
+
+[data-testid="phone-shell"][data-contrast="true"] .text-\[\#334155\],
+[data-testid="phone-shell"][data-contrast="true"] .text-\[\#475569\] {
+  color: #0F172A;
+}
+
+[data-testid="phone-shell"][data-tremor="true"] main button:not([aria-label^="Ubah kontak"]):not([aria-label^="Hapus"]) {
+  min-height: 66px;
+}
+
+[data-testid="phone-shell"][data-tremor="true"] main .space-y-3 {
+  row-gap: 0.25rem;
+}
+
+[data-testid="phone-shell"][data-reduce-motion="true"] *,
+[data-testid="phone-shell"][data-reduce-motion="true"] *::before,
+[data-testid="phone-shell"][data-reduce-motion="true"] *::after {
+  transition-duration: 0.01ms !important;
+  animation-duration: 0.01ms !important;
+}
+
+/* Jumbo Reading Mode: guarantees zero clipped/truncated text */
+[data-testid="phone-shell"][data-text-scale="jumbo"] {
+  line-height: 1.58;
+}
+
+[data-testid="phone-shell"][data-text-scale="jumbo"] main button,
+[data-testid="phone-shell"][data-text-scale="jumbo"] main h1,
+[data-testid="phone-shell"][data-text-scale="jumbo"] main h2,
+[data-testid="phone-shell"][data-text-scale="jumbo"] main p,
+[data-testid="phone-shell"][data-text-scale="jumbo"] main span {
+  overflow-wrap: break-word;
 }

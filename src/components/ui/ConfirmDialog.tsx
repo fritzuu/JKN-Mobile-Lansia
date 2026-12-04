@@ -33,36 +33,36 @@ export function ConfirmDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
-      className="absolute inset-0 z-50 flex items-center justify-center bg-[#0F172A]/80 p-4 overflow-y-auto"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#0F172A]/75 p-4 overflow-y-auto"
     >
-      <div className="w-full rounded-3xl bg-white border-2 border-[#0F172A] p-5 space-y-4 shadow-2xl my-auto">
+      <div className="w-full rounded-3xl bg-[#FFFFFF] border-2 border-[#0F172A] p-5 space-y-4 shadow-2xl my-auto">
         <div className="flex items-start gap-3">
-          <div className="p-3 rounded-2xl bg-[#FEF2F2] border-2 border-[#991B1B] text-[#991B1B] shrink-0">
+          <div className="p-3 rounded-2xl bg-[#FEF2F2] border border-[#FCA5A5] text-[#B91C1C] shrink-0">
             <ShieldAlert className="w-7 h-7" aria-hidden="true" />
           </div>
           <h2
             id="confirm-dialog-title"
-            className={`${isEkstra ? 'text-[26px]' : 'text-[22px]'} font-extrabold text-[#0F172A] leading-tight`}
+            className={`${isEkstra ? 'text-[25px]' : 'text-[21px]'} font-extrabold text-[#0F172A] leading-tight`}
           >
             {title}
           </h2>
         </div>
 
-        <p className={`${isEkstra ? 'text-[21px]' : 'text-[18px]'} text-[#0F172A] leading-relaxed`}>
+        <p className={`${isEkstra ? 'text-[20px]' : 'text-[17px]'} text-[#0F172A] leading-relaxed`}>
           {description}
         </p>
 
         {reassuranceText ? (
-          <div className="rounded-2xl bg-[#ECFDF5] border-2 border-[#03543F] p-4">
+          <div className="rounded-2xl bg-[#ECFDF5] border border-[#10B981] p-4">
             <p
-              className={`${isEkstra ? 'text-[19px]' : 'text-[17px]'} font-bold text-[#03543F] leading-snug`}
+              className={`${isEkstra ? 'text-[18px]' : 'text-[16px]'} font-bold text-[#03543F] leading-snug`}
             >
               {reassuranceText}
             </p>
           </div>
         ) : null}
 
-        <div className="space-y-4 pt-2">
+        <div className="space-y-3 pt-2">
           <AccessibleButton
             variant={confirmVariant}
             size="xl"
@@ -71,6 +71,7 @@ export function ConfirmDialog({
           >
             {confirmLabel}
           </AccessibleButton>
+
           <AccessibleButton
             variant="secondary"
             size="xl"

@@ -1,6 +1,13 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
-export type ButtonVariant = 'primary' | 'navy' | 'secondary' | 'danger' | 'danger-outline';
+export type ButtonVariant =
+  | 'primary'
+  | 'emerald'
+  | 'amber'
+  | 'navy'
+  | 'secondary'
+  | 'danger'
+  | 'danger-outline';
 export type ButtonSize = 'lg' | 'xl';
 
 interface AccessibleButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -8,20 +15,25 @@ interface AccessibleButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> 
   size?: ButtonSize;
   isEkstra?: boolean;
   icon?: ReactNode;
+  subtitle?: string;
   children: ReactNode;
 }
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-[#03543F] text-white border-2 border-[#023E2E] hover:bg-[#024735] active:bg-[#023829]',
+    'bg-[#0A56B3] text-[#FFFFFF] border-2 border-[#08428A] hover:bg-[#08428A] active:bg-[#073672]',
+  emerald:
+    'bg-[#03543F] text-[#FFFFFF] border-2 border-[#023E2E] hover:bg-[#024735] active:bg-[#023829]',
+  amber:
+    'bg-[#B45309] text-[#FFFFFF] border-2 border-[#92400E] hover:bg-[#92400E] active:bg-[#78350F]',
   navy:
-    'bg-[#0A4D8C] text-white border-2 border-[#073766] hover:bg-[#083F74] active:bg-[#06325C]',
+    'bg-[#0A4D8C] text-[#FFFFFF] border-2 border-[#073766] hover:bg-[#073766] active:bg-[#052B52]',
   secondary:
-    'bg-white text-[#0F172A] border-2 border-[#0F172A] hover:bg-[#F1F5F9] active:bg-[#E2E8F0]',
+    'bg-[#FFFFFF] text-[#0F172A] border-2 border-[#94A3B8] hover:bg-[#F8FAFC] active:bg-[#E2E8F0]',
   danger:
-    'bg-[#991B1B] text-white border-2 border-[#7F1D1D] hover:bg-[#7F1D1D] active:bg-[#661414]',
+    'bg-[#B91C1C] text-[#FFFFFF] border-2 border-[#991B1B] hover:bg-[#991B1B] active:bg-[#7F1D1D]',
   'danger-outline':
-    'bg-white text-[#991B1B] border-2 border-[#991B1B] hover:bg-[#FEF2F2] active:bg-[#FEE2E2]',
+    'bg-[#FFFFFF] text-[#B91C1C] border-2 border-[#B91C1C] hover:bg-[#FEF2F2] active:bg-[#FEE2E2]',
 };
 
 export function AccessibleButton({
@@ -29,6 +41,7 @@ export function AccessibleButton({
   size = 'lg',
   isEkstra = false,
   icon,
+  subtitle,
   children,
   className = '',
   disabled = false,
@@ -36,20 +49,33 @@ export function AccessibleButton({
   ...rest
 }: AccessibleButtonProps) {
   const minHeight = size === 'xl' ? 'min-h-[64px]' : 'min-h-[56px]';
-  const textSize = isEkstra ? 'text-[22px] leading-snug' : 'text-[19px] leading-snug';
+  const textSize = isEkstra ? 'text-[21px] leading-snug' : 'text-[18px] leading-snug';
   const disabledStyle = disabled
     ? 'opacity-50 cursor-not-allowed'
-    : 'cursor-pointer active:scale-[0.99] transition-transform';
+    : 'cursor-pointer active:translate-y-[1px] transition-transform';
 
   return (
     <button
       type={type}
       disabled={disabled}
-      className={`w-full ${minHeight} px-5 py-3.5 rounded-2xl font-bold ${textSize} flex items-center justify-center gap-3 text-center shadow-sm focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[#0A4D8C] ${VARIANT_CLASSES[variant]} ${disabledStyle} ${className}`}
+      className={`w-full ${minHeight} px-5 py-3.5 rounded-2xl font-bold ${textSize} flex items-center justify-center gap-3 text-center shadow-sm focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[#0A56B3] ${VARIANT_CLASSES[variant]} ${disabledStyle} ${className}`}
       {...rest}
     >
       {icon ? <span className="shrink-0" aria-hidden="true">{icon}</span> : null}
-      <span>{children}</span>
+      <span className={subtitle ? 'flex flex-col items-start text-left' : undefined}>
+        <span>{children}</span>
+        {subtitle ? (
+          <span
+            className={`block font-semibold mt-0.5 ${
+              variant === 'secondary' || variant === 'danger-outline'
+                ? 'text-[#334155]'
+                : 'text-white/90'
+            } ${isEkstra ? 'text-[16px]' : 'text-[14px]'}`}
+          >
+            {subtitle}
+          </span>
+        ) : null}
+      </span>
     </button>
   );
 }
