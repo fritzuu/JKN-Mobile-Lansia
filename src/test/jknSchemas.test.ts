@@ -1,15 +1,25 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FACILITY_OPTIONS, PATIENT_DATA } from '../data/mockPatientData.ts';
 import {
+  FACILITY_OPTIONS,
+  PATIENT_DATA,
+  buildFacilitiesForPatient,
+  createDefaultAccountState,
+} from '../data/mockPatientData.ts';
+import {
+  AccountStateSchema,
   ElderPrefsSchema,
+  EmergencyContactSchema,
   FacilityOptionSchema,
+  MedicationItemSchema,
   PatientSchema,
   QueueTicketSchema,
 } from '../schemas/jknSchemas.ts';
 import {
   DEFAULT_ELDER_PREFS,
+  loadAccountState,
   loadActiveTicket,
   loadElderPrefs,
+  saveAccountState,
   saveActiveTicket,
   saveElderPrefs,
 } from '../services/storageService.ts';
@@ -29,15 +39,23 @@ describe('jknSchemas & storageService', () => {
   });
 
   it('falls back safely when localStorage holds corrupted JSON', () => {
-    window.localStorage.setItem('jkn-lansia-prefs-v1', '{invalid_json');
+    window.localStorage.setItem('jkn-lansia-prefs-v2', '{invalid_json');
+    window.localStorage.setItem('jkn-lansia-account-v1', '{corrupt');
     expect(loadElderPrefs()).toEqual(DEFAULT_ELDER_PREFS);
     expect(loadActiveTicket()).toBeNull();
+    expect(loadAccountState().activeProfile.nama).toBe('BUDI SANTOSO');
   });
 
-  it('persists and loads validated ElderPrefs and QueueTicket', () => {
+  it('persists and loads validated ElderPrefs (with presets & jumbo) and QueueTicket', () => {
     const customPrefs = ElderPrefsSchema.parse({
-      textScale: 'ekstra',
+      textScale: 'jumbo',
+      activePreset: 'silau',
+      warmAntiGlare: true,
+      highContrastBorders: true,
+      largeTouchSpacing: false,
+      reduceMotion: true,
       autoVoice: true,
+      tactileFeedback: false,
       isAuthenticated: true,
       lastAuthMode: 'pendamping',
     });
@@ -68,5 +86,47 @@ describe('jknSchemas & storageService', () => {
 
     saveActiveTicket(null);
     expect(loadActiveTicket()).toBeNull();
+  });
+
+  it('validates and persists AccountState with EmergencyContact and MedicationItem', () => {
+    const baseState = createDefaultAccountState();
+    expect(() => AccountStateSchema.parse(baseState)).not.toThrow();
+
+    const extraContact = EmergencyContactSchema.parse({
+      id: 'kontak-test-1',
+      nama: 'Ratna Sari',
+      hubungan: 'Anak',
+      nomorHp: '081299988877',
+      utama: false,
+    });
+    const extraMed = MedicationItemSchema.parse({
+      id: 'obat-test-1',
+      namaObat: 'Simvastatin 10 mg',
+      dosis: '1 tablet malam',
+      jadwal: 'Malam',
+      sudahDiminum: false,
+    });
+
+    const updated = AccountStateSchema.parse({
+      ...baseState,
+      isCustomAccount: true,
+      emergencyContacts: [...baseState.emergencyContacts, extraContact],
+      medications: [...baseState.medications, extraMed],
+    });
+    saveAccountState(updated);
+    expect(loadAccountState()).toEqual(updated);
+  });
+
+  it('builds dynamic facilities matching the active patient FKTP and address', () => {
+    const customPatient = PatientSchema.parse({
+      ...PATIENT_DATA,
+      id: 'pasien-2',
+      nama: 'AMINAH LESTARI',
+      faskesPertama: 'Puskesmas Kratonan Surakarta',
+      alamatFaskes: 'Jl. Veteran No. 12, Surakarta',
+    });
+    const facilities = buildFacilitiesForPatient(customPatient);
+    expect(facilities[1]?.namaFasilitas).toBe('Puskesmas Kratonan Surakarta');
+    expect(facilities[1]?.alamat).toContain('Jl. Veteran No. 12, Surakarta');
   });
 });
