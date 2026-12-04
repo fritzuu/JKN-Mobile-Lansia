@@ -83,12 +83,16 @@ export function OriginalJknViewer({ onSyncWithProto }: OriginalJknViewerProps) {
               className={`w-full h-full object-contain transition-transform duration-200 ${
                 isZoomed ? 'scale-125 cursor-zoom-out' : 'cursor-zoom-in'
               }`}
-              onClick={() => setIsZoomed(!isZoomed)}
+              onClick={() => {
+                setIsZoomed((prev) => !prev);
+              }}
             />
-            
+
             <button
               type="button"
-              onClick={() => setIsZoomed(!isZoomed)}
+              onClick={() => {
+                setIsZoomed((prev) => !prev);
+              }}
               className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/60 text-white hover:bg-black/80 backdrop-blur-sm"
               title={isZoomed ? 'Perkecil' : 'Perbesar'}
             >

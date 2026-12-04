@@ -7,5 +7,6 @@ dist/
 .DS_Store
 *.log
 
-# Raw reference screenshots containing real personal data (NIK / KIS / address)
+# Raw reference screenshots & local graphify cache
 jkn/
+graphify-out/
