@@ -6,9 +6,13 @@ import '../state/jkn_controller.dart';
 import '../theme/jkn_theme.dart';
 import '../widgets/accessible_button.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/elder_section_card.dart';
+import '../widgets/elder_segmented_tabs.dart';
 import '../widgets/status_badge.dart';
 
-/// 3-in-1 Clinical Care Hub matching Web TicketScreen + MedicationTrackerPanel 1:1.
+/// 3-in-1 Clinical Care Hub (Tiket, Obat Harian, Riwayat) using standardized
+/// [ElderSegmentedTabs], [ElderSectionCard], [ElderCompactButton], [StatusBadge],
+/// anti-glare adaptive surfaces, and confirmation dialogs for destructive actions.
 class TicketScreen extends StatefulWidget {
   const TicketScreen({
     super.key,
@@ -53,6 +57,18 @@ class _TicketScreenState extends State<TicketScreen> {
     super.dispose();
   }
 
+  void _selectSubTab(int next) {
+    setState(() => _subTab = next);
+    if (widget.controller.prefs.autoVoice) {
+      final String label = switch (next) {
+        0 => 'Bagian Tiket Antrean.',
+        1 => 'Bagian Obat Harian. Masih ada ${widget.controller.pendingMedicationCount} obat belum diminum.',
+        _ => 'Bagian Riwayat Kunjungan dan Obat BPJS.',
+      };
+      widget.controller.speak(label);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final JknPalette palette = widget.palette;
@@ -60,71 +76,29 @@ class _TicketScreenState extends State<TicketScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
       children: <Widget>[
-        // Web 3-pill horizontal tabs (#0A56B3 active / #FFFFFF inactive)
-        if (palette.isJumbo)
-          Column(
-            children: <Widget>[
-              _SubTabPill(
-                key: const Key('ticket-subtab-tiket'),
-                label: 'Tiket',
-                selected: _subTab == 0,
-                palette: palette,
-                onTap: () => setState(() => _subTab = 0),
-              ),
-              const SizedBox(height: 6),
-              _SubTabPill(
-                key: const Key('ticket-subtab-obat'),
-                label: 'Obat Harian',
-                selected: _subTab == 1,
-                palette: palette,
-                onTap: () => setState(() => _subTab = 1),
-              ),
-              const SizedBox(height: 6),
-              _SubTabPill(
-                key: const Key('ticket-subtab-riwayat'),
-                label: 'Riwayat',
-                selected: _subTab == 2,
-                palette: palette,
-                onTap: () => setState(() => _subTab = 2),
-              ),
-            ],
-          )
-        else
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: _SubTabPill(
-                  key: const Key('ticket-subtab-tiket'),
-                  label: 'Tiket',
-                  selected: _subTab == 0,
-                  palette: palette,
-                  onTap: () => setState(() => _subTab = 0),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _SubTabPill(
-                  key: const Key('ticket-subtab-obat'),
-                  label: 'Obat Harian',
-                  selected: _subTab == 1,
-                  palette: palette,
-                  onTap: () => setState(() => _subTab = 1),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _SubTabPill(
-                  key: const Key('ticket-subtab-riwayat'),
-                  label: 'Riwayat',
-                  selected: _subTab == 2,
-                  palette: palette,
-                  onTap: () => setState(() => _subTab = 2),
-                ),
-              ),
-            ],
-          ),
-        const SizedBox(height: 16),
-
+        ElderSegmentedTabs<int>(
+          selectedValue: _subTab,
+          palette: palette,
+          onChanged: _selectSubTab,
+          items: const <ElderSegmentedTabItem<int>>[
+            ElderSegmentedTabItem<int>(
+              key: Key('ticket-subtab-tiket'),
+              value: 0,
+              label: 'Tiket',
+            ),
+            ElderSegmentedTabItem<int>(
+              key: Key('ticket-subtab-obat'),
+              value: 1,
+              label: 'Obat Harian',
+            ),
+            ElderSegmentedTabItem<int>(
+              key: Key('ticket-subtab-riwayat'),
+              value: 2,
+              label: 'Riwayat',
+            ),
+          ],
+        ),
+        SizedBox(height: palette.sectionSpacing),
         if (_subTab == 0) _buildTicketTab(context, palette),
         if (_subTab == 1) _buildMedsTab(context, palette),
         if (_subTab == 2) _buildHistoryTab(palette),
@@ -140,29 +114,27 @@ class _TicketScreenState extends State<TicketScreen> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: palette.border, width: 2),
-            ),
+          ElderSectionCard(
+            palette: palette,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 StatusBadge(
-                  label: 'BELUM ADA TIKET AKTIF',
+                  label: 'Belum Ada Tiket Aktif',
                   palette: palette,
                   tone: StatusTone.warning,
                 ),
-                const SizedBox(height: 12),
-                Text('Anda Belum Mengambil Nomor Antrean', style: palette.titleStyle(20)),
+                SizedBox(height: palette.itemSpacing + 2),
+                Text(
+                  'Anda Belum Mengambil Nomor Antrean',
+                  style: palette.sectionTitleStyle,
+                ),
                 const SizedBox(height: 6),
                 Text(
-                  'Tekan tombol biru di bawah untuk mendaftar antrean dalam 2 langkah mudah.',
-                  style: palette.mutedStyle(15),
+                  'Tekan tombol di bawah untuk mendaftar antrean dalam 2 langkah mudah.',
+                  style: palette.mutedStyle(16),
                 ),
-                const SizedBox(height: 16),
+                SizedBox(height: palette.sectionSpacing),
                 AccessibleButton(
                   label: 'Ambil Antrean Sekarang',
                   icon: Icons.event_available_rounded,
@@ -174,61 +146,67 @@ class _TicketScreenState extends State<TicketScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: palette.sectionSpacing),
 
-          // Referral Status Card
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: const Color(0xFF0A56B3), width: 2),
-            ),
+          ElderSectionCard(
+            palette: palette,
+            borderColor: palette.primaryBlue,
+            borderWidth: palette.activeBorderWidth,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 StatusBadge(
-                  label: 'SURAT RUJUKAN AKTIF',
+                  label: 'Surat Rujukan Aktif',
                   palette: palette,
                   tone: StatusTone.success,
                 ),
-                const SizedBox(height: 10),
-                Text(referralFacility.namaFasilitas, style: palette.titleStyle(19)),
+                SizedBox(height: palette.itemSpacing + 2),
+                Text(referralFacility.namaFasilitas, style: palette.cardTitleStyle),
+                const SizedBox(height: 2),
                 Text(
                   referralFacility.namaPoli,
-                  style: palette.titleStyle(15.5)
-                      .copyWith(color: const Color(0xFF0A56B3)),
+                  style: palette.bodyStyle(16).copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: palette.primaryBlue,
+                      ),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   'Nomor Rujukan: ${referralFacility.nomorRujukan ?? "-"}',
-                  style: palette.mutedStyle(14.5),
+                  style: palette.tabularNumberStyle(
+                    baseSize: 16,
+                    weight: FontWeight.w700,
+                    color: palette.textSecondary,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Berlaku sampai: ${referralFacility.berlakuSampai ?? "23 Desember 2026"}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF03543F),
-                    fontSize: 15,
-                  ),
+                  'Status: ${referralFacility.berlakuSampai ?? "Rujukan aktif 90 hari"}',
+                  style: palette.bodyStyle(16).copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: palette.emerald,
+                      ),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: palette.itemSpacing + 2),
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFECFDF5),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFF10B981)),
-                  ),
-                  child: const Text(
-                    'Masih berlaku lebih dari 3 minggu — aman untuk kontrol rutin.',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF03543F),
-                      fontSize: 14.5,
+                    color: palette.warmAntiGlare
+                        ? palette.surfaceSoft
+                        : const Color(0xFFECFDF5),
+                    borderRadius: BorderRadius.circular(palette.controlRadius),
+                    border: Border.all(
+                      color: palette.emerald,
+                      width: palette.borderWidth,
                     ),
+                  ),
+                  child: Text(
+                    'Surat rujukan masih aktif dan aman digunakan untuk kontrol rutin.',
+                    style: palette.bodyStyle(16).copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: palette.emerald,
+                        ),
                   ),
                 ),
               ],
@@ -242,14 +220,11 @@ class _TicketScreenState extends State<TicketScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         if (ticket.statusTahap == QueueStatusStep.dipanggil) ...<Widget>[
-          Container(
-            padding: const EdgeInsets.all(18),
-            margin: const EdgeInsets.only(bottom: 14),
-            decoration: BoxDecoration(
-              color: const Color(0xFF03543F),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: const Color(0xFF023E2E), width: 2),
-            ),
+          ElderSectionCard(
+            palette: palette,
+            backgroundColor: palette.emerald,
+            borderColor: const Color(0xFF023E2E),
+            borderWidth: palette.activeBorderWidth,
             child: Row(
               children: <Widget>[
                 const Icon(Icons.notifications_active_rounded, color: Colors.white, size: 32),
@@ -258,17 +233,14 @@ class _TicketScreenState extends State<TicketScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      const Text(
-                        'GILIRAN ANDA SEKARANG!',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 19,
-                        ),
+                      Text(
+                        'Giliran Anda Sekarang!',
+                        style: palette.sectionTitleStyle.copyWith(color: Colors.white),
                       ),
+                      const SizedBox(height: 2),
                       Text(
                         'Silakan menuju ruang periksa ${ticket.namaPoli}.',
-                        style: const TextStyle(color: Colors.white, fontSize: 15),
+                        style: palette.bodyStyle(16).copyWith(color: Colors.white),
                       ),
                     ],
                   ),
@@ -276,90 +248,102 @@ class _TicketScreenState extends State<TicketScreen> {
               ],
             ),
           ),
+          SizedBox(height: palette.sectionSpacing),
         ],
 
-        // Confirmed Ticket White Card (2px #0A56B3) matching Web
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: const Color(0xFF0A56B3), width: 2),
-          ),
+        ElderSectionCard(
+          palette: palette,
+          borderColor: palette.primaryBlue,
+          borderWidth: palette.activeBorderWidth,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Align(
                 alignment: Alignment.centerLeft,
                 child: StatusBadge(
-                  label: 'TIKET SUDAH TERKONFIRMASI',
+                  label: 'Tiket Sudah Terkonfirmasi',
                   palette: palette,
                   tone: StatusTone.success,
+                  icon: Icons.verified_rounded,
                 ),
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: palette.itemSpacing + 4),
 
-              // Inset Blue Queue Number Box
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: const Color(0xFF0A56B3), width: 2),
+                  color: palette.surfaceSoft,
+                  borderRadius: BorderRadius.circular(palette.controlRadius),
+                  border: Border.all(
+                    color: palette.primaryBlue,
+                    width: palette.activeBorderWidth,
+                  ),
                 ),
                 child: Column(
                   children: <Widget>[
-                    const Text(
-                      'NOMOR ANTREAN ANDA',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF334155),
-                      ),
+                    Text(
+                      'Nomor Antrean Anda',
+                      style: palette.bodyStyle(16).copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: palette.textSecondary,
+                          ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       ticket.nomorAntrean,
                       key: const Key('active-ticket-number'),
-                      style: const TextStyle(
-                        fontSize: 48,
-                        fontWeight: FontWeight.w900,
-                        color: Color(0xFF0A56B3),
-                        height: 1.05,
-                      ),
+                      style: palette.tabularNumberStyle(
+                        baseSize: 48,
+                        weight: FontWeight.w900,
+                        color: palette.primaryBlue,
+                      ).copyWith(height: 1.08),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     Text(
-                      'Kode Booking: ${ticket.kodeBooking}',
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF0F172A),
+                      'Kode Tiket: ${ticket.kodeBooking}',
+                      style: palette.tabularNumberStyle(
+                        baseSize: 16,
+                        weight: FontWeight.w800,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: palette.itemSpacing + 4),
 
               AccessibleButton(
-                label: 'Bacakan Tiket dengan Suara',
-                icon: Icons.volume_up_rounded,
+                label: widget.controller.isSpeaking
+                    ? 'Hentikan Suara Tiket'
+                    : 'Bacakan Tiket dengan Suara',
+                icon: widget.controller.isSpeaking
+                    ? Icons.stop_circle_rounded
+                    : Icons.volume_up_rounded,
                 palette: palette,
-                variant: AccessibleButtonVariant.secondary,
-                onPressed: () => widget.controller.speak(
-                  'Tiket antrean Anda aktif atas nama ${ticket.namaPasien}. Nomor antrean ${ticket.nomorAntrean} di ${ticket.namaFasilitas}, ${ticket.namaPoli}. Jadwal ${ticket.tanggalLengkap}, perkiraan dipanggil pukul ${ticket.perkiraanDipanggil}.',
-                ),
+                variant: widget.controller.isSpeaking
+                    ? AccessibleButtonVariant.amber
+                    : AccessibleButtonVariant.secondary,
+                onPressed: () {
+                  if (widget.controller.isSpeaking) {
+                    widget.controller.stopVoice();
+                  } else {
+                    widget.controller.speak(
+                      'Tiket antrean Anda aktif atas nama ${ticket.namaPasien}. Nomor antrean ${ticket.nomorAntrean} di ${ticket.namaFasilitas}, ${ticket.namaPoli}. Jadwal ${ticket.tanggalLengkap}, perkiraan dipanggil pukul ${ticket.perkiraanDipanggil}.',
+                    );
+                  }
+                },
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: palette.itemSpacing + 4),
 
-              Text(ticket.namaFasilitas, style: palette.titleStyle(19)),
+              Text(ticket.namaFasilitas, style: palette.cardTitleStyle),
+              const SizedBox(height: 2),
               Text(
                 ticket.namaPoli,
-                style: palette.titleStyle(16).copyWith(color: const Color(0xFF0A56B3)),
+                style: palette.bodyStyle(16).copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: palette.primaryBlue,
+                    ),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: palette.itemSpacing),
               _IconLine(
                 icon: Icons.person_outline_rounded,
                 text: 'Pasien: ${ticket.namaPasien}',
@@ -377,114 +361,74 @@ class _TicketScreenState extends State<TicketScreen> {
               ),
               Text(
                 'Keperluan: ${ticket.keluhan}',
-                style: palette.mutedStyle(14.5),
+                style: palette.mutedStyle(16),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        SizedBox(height: palette.sectionSpacing),
 
-        // Status Giliran Card
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: palette.border, width: 2),
-          ),
+        ElderSectionCard(
+          palette: palette,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Row(
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
                 children: <Widget>[
-                  Expanded(
-                    child: Text('Status Giliran', style: palette.titleStyle(18)),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFF93C5FD)),
-                    ),
-                    child: Text(
-                      'Sisa ${ticket.sisaAntrean} pasien',
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF0A56B3),
-                      ),
-                    ),
+                  Text('Status Giliran', style: palette.cardTitleStyle),
+                  StatusBadge(
+                    label: 'Sisa ${ticket.sisaAntrean} pasien',
+                    palette: palette,
+                    tone: StatusTone.info,
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: palette.itemSpacing + 2),
               _StepIndicatorRow(current: ticket.statusTahap, palette: palette),
-              if (ticket.statusTahap != QueueStatusStep.dipanggil) ...<Widget>[
-                const SizedBox(height: 12),
+              SizedBox(height: palette.itemSpacing + 4),
+              if (ticket.statusTahap != QueueStatusStep.dipanggil)
                 AccessibleButton(
                   key: const Key('ticket-advance-status-button'),
                   label: ticket.statusTahap == QueueStatusStep.terdaftar
-                      ? 'Saya Sudah Tiba di Lokasi (Check-In)'
-                      : 'Cek Giliran Masuk Ruang Dokter',
+                      ? 'Saya Sudah Tiba di Klinik'
+                      : 'Lihat Giliran Berikutnya',
+                  icon: Icons.directions_walk_rounded,
                   palette: palette,
-                  variant: AccessibleButtonVariant.secondary,
+                  variant: AccessibleButtonVariant.emerald,
                   onPressed: widget.controller.advanceQueueStep,
+                )
+              else
+                AccessibleButton(
+                  label: 'Tiba di Ruang Dokter',
+                  icon: Icons.check_circle_rounded,
+                  palette: palette,
+                  variant: AccessibleButtonVariant.emerald,
+                  onPressed: () {
+                    widget.controller.speak(
+                      'Silakan masuk ke ruang periksa ${ticket.namaPoli}.',
+                    );
+                  },
                 ),
-              ],
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        SizedBox(height: palette.sectionSpacing),
 
-        // Yang Perlu Disiapkan Emerald Card
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: const Color(0xFFECFDF5),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: const Color(0xFF03543F), width: 2),
-          ),
+        ElderSectionCard(
+          palette: palette,
+          borderColor: palette.dangerRed,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Text(
-                'Yang Perlu Disiapkan:',
-                style: palette.titleStyle(18).copyWith(color: const Color(0xFF03543F)),
+                'Berhalangan hadir? Batalkan agar nomor bisa dipakai pasien lain.',
+                style: palette.mutedStyle(16),
               ),
-              const SizedBox(height: 8),
-              Text('• Bawa KTP asli', style: palette.bodyStyle(16)),
-              Text(
-                '• Datang 20 menit lebih awal',
-                style: palette.bodyStyle(16),
-              ),
-              Text(
-                '• Tunjukkan nomor ${ticket.nomorAntrean}',
-                style: palette.bodyStyle(16),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        // Safe Cancel Box
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: palette.border, width: 2),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text('Berhalangan Hadir?', style: palette.titleStyle(18)),
-              const SizedBox(height: 4),
-              Text(
-                'Jika berhalangan datang, Anda bisa membatalkan tiket ini. Kartu BPJS dan rujukan tetap aman.',
-                style: palette.mutedStyle(14.5),
-              ),
-              const SizedBox(height: 12),
+              SizedBox(height: palette.itemSpacing + 2),
               AccessibleButton(
                 key: const Key('ticket-cancel-button'),
                 label: 'Batalkan Tiket Antrean Ini',
@@ -521,138 +465,120 @@ class _TicketScreenState extends State<TicketScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        // Top Header Card matching Web MedicationTrackerPanel
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: palette.border, width: 2),
-          ),
+        ElderSectionCard(
+          palette: palette,
           child: Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
+            spacing: palette.itemSpacing,
+            runSpacing: palette.itemSpacing,
             children: <Widget>[
               StatusBadge(
                 label: pending == 0
-                    ? 'SEMUA OBAT SUDAH DIMINUM'
-                    : '$pending OBAT BELUM DIMINUM',
+                    ? 'Semua Obat Sudah Diminum'
+                    : '$pending Obat Belum Diminum',
                 palette: palette,
                 tone: pending == 0 ? StatusTone.success : StatusTone.warning,
               ),
-              OutlinedButton.icon(
+              ElderCompactButton(
                 key: const Key('med-toggle-add-form'),
+                label: _showAddMed ? 'Tutup' : 'Tambah Obat',
+                icon: _showAddMed ? Icons.close_rounded : Icons.add_rounded,
+                palette: palette,
+                tone: ElderCompactTone.primarySoft,
                 onPressed: () => setState(() => _showAddMed = !_showAddMed),
-                icon: Icon(_showAddMed ? Icons.close_rounded : Icons.add_rounded),
-                label: Text(_showAddMed ? 'Tutup' : 'Tambah'),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: palette.itemSpacing + 4),
 
-        // Green Undo Banner matching Web
         if (undoItem != null) ...<Widget>[
-          Container(
-            padding: const EdgeInsets.all(14),
-            margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFECFDF5),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFF03543F), width: 2),
-            ),
-            child: Row(
+          ElderSectionCard(
+            palette: palette,
+            backgroundColor: palette.warmAntiGlare
+                ? palette.surfaceSoft
+                : const Color(0xFFECFDF5),
+            borderColor: palette.emerald,
+            borderWidth: palette.activeBorderWidth,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: palette.itemSpacing,
+              runSpacing: palette.itemSpacing,
               children: <Widget>[
-                Expanded(
-                  child: Text(
-                    '${undoItem.namaObat} dicatat sudah diminum.',
-                    style: const TextStyle(
-                      color: Color(0xFF03543F),
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15,
-                    ),
-                  ),
+                Text(
+                  '${undoItem.namaObat} dicatat sudah diminum.',
+                  style: palette.bodyStyle(16).copyWith(
+                        color: palette.emerald,
+                        fontWeight: FontWeight.w800,
+                      ),
                 ),
-                const SizedBox(width: 8),
-                OutlinedButton.icon(
+                ElderCompactButton(
                   key: const Key('med-undo-button'),
+                  label: 'Batalkan',
+                  icon: Icons.undo_rounded,
+                  palette: palette,
+                  tone: ElderCompactTone.neutral,
                   onPressed: widget.controller.undoLastMedicationToggle,
-                  style: OutlinedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: const Color(0xFF0F172A),
-                    side: const BorderSide(color: Color(0xFF0F172A), width: 2),
-                  ),
-                  icon: const Icon(Icons.undo_rounded, size: 18),
-                  label: const Text(
-                    'Batalkan',
-                    style: TextStyle(fontWeight: FontWeight.w800),
-                  ),
                 ),
               ],
             ),
           ),
+          SizedBox(height: palette.itemSpacing + 4),
         ],
 
         if (_showAddMed) ...<Widget>[
-          Container(
-            padding: const EdgeInsets.all(16),
-            margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: const Color(0xFF0A56B3), width: 2),
-            ),
+          ElderSectionCard(
+            palette: palette,
+            borderColor: palette.primaryBlue,
+            borderWidth: palette.activeBorderWidth,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Text('Tambah Pengingat Obat', style: palette.titleStyle(18)),
-                const SizedBox(height: 10),
+                Text('Tambah Pengingat Obat', style: palette.sectionTitleStyle),
+                SizedBox(height: palette.itemSpacing + 2),
                 TextField(
                   key: const Key('med-name-input'),
                   controller: _medNameCtrl,
+                  style: palette.bodyStyle(17),
                   decoration: const InputDecoration(
                     labelText: 'Nama Obat',
                     hintText: 'Contoh: Obat Kolesterol',
                   ),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: palette.itemSpacing + 2),
                 TextField(
                   key: const Key('med-dose-input'),
                   controller: _medDoseCtrl,
+                  style: palette.bodyStyle(17),
                   decoration: const InputDecoration(
-                    labelText: 'Aturan Pakai',
-                    hintText: 'Contoh: 1 Tablet sesudah makan',
+                    labelText: 'Aturan Minum',
+                    hintText: 'Contoh: 1 tablet malam hari',
                   ),
                 ),
-                const SizedBox(height: 10),
-                Row(
-                  children: MedicationSchedule.values.map((MedicationSchedule sched) {
-                    final bool sel = sched == _medSchedule;
-                    return Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          right: sched != MedicationSchedule.malam ? 6 : 0,
+                SizedBox(height: palette.itemSpacing + 4),
+                Text('Jadwal Minum:', style: palette.bodyStyle(16).copyWith(fontWeight: FontWeight.w800)),
+                SizedBox(height: palette.itemSpacing),
+                ElderSegmentedTabs<MedicationSchedule>(
+                  selectedValue: _medSchedule,
+                  palette: palette,
+                  onChanged: (MedicationSchedule value) =>
+                      setState(() => _medSchedule = value),
+                  items: MedicationSchedule.values
+                      .map(
+                        (MedicationSchedule s) => ElderSegmentedTabItem<MedicationSchedule>(
+                          value: s,
+                          label: medicationScheduleLabel(s),
                         ),
-                        child: OutlinedButton(
-                          onPressed: () => setState(() => _medSchedule = sched),
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor:
-                                sel ? const Color(0xFF0A56B3) : const Color(0xFFF8FAFC),
-                            foregroundColor:
-                                sel ? Colors.white : const Color(0xFF0F172A),
-                          ),
-                          child: Text(medicationScheduleLabel(sched)),
-                        ),
-                      ),
-                    );
-                  }).toList(),
+                      )
+                      .toList(),
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: palette.itemSpacing + 4),
                 AccessibleButton(
                   key: const Key('med-save-button'),
                   label: 'Simpan Pengingat Obat',
+                  icon: Icons.check_circle_rounded,
                   palette: palette,
                   variant: AccessibleButtonVariant.primary,
                   onPressed: () async {
@@ -669,106 +595,102 @@ class _TicketScreenState extends State<TicketScreen> {
               ],
             ),
           ),
+          SizedBox(height: palette.sectionSpacing),
         ],
 
-        for (final MedicationItem med in meds) ...<Widget>[
-          Container(
-            padding: const EdgeInsets.all(16),
-            margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(
-              color: med.sudahDiminum ? const Color(0xFFECFDF5) : Colors.white,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: med.sudahDiminum ? const Color(0xFF03543F) : palette.border,
-                width: 2,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        for (int i = 0; i < meds.length; i++) ...<Widget>[
+          Builder(
+            builder: (BuildContext context) {
+              final MedicationItem med = meds[i];
+              return ElderSectionCard(
+                palette: palette,
+                backgroundColor: med.sudahDiminum
+                    ? (palette.warmAntiGlare ? palette.surfaceSoft : const Color(0xFFECFDF5))
+                    : palette.surface,
+                borderColor: med.sudahDiminum ? palette.emerald : palette.border,
+                borderWidth:
+                    med.sudahDiminum ? palette.activeBorderWidth : palette.borderWidth,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    Icon(
-                      Icons.medication_rounded,
-                      size: 26,
-                      color: med.sudahDiminum
-                          ? const Color(0xFF03543F)
-                          : const Color(0xFF92400E),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 3,
-                            ),
-                            margin: const EdgeInsets.only(bottom: 6),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFFBEB),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: const Color(0xFF92400E)),
-                            ),
-                            child: Text(
-                              'Jadwal: ${medicationScheduleLabel(med.jadwal)}',
-                              style: const TextStyle(
-                                color: Color(0xFF92400E),
-                                fontWeight: FontWeight.w800,
-                                fontSize: 13.5,
-                              ),
-                            ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Container(
+                          width: palette.iconBoxSize,
+                          height: palette.iconBoxSize,
+                          decoration: BoxDecoration(
+                            color: palette.surfaceSoft,
+                            borderRadius: BorderRadius.circular(palette.iconBoxRadius),
                           ),
-                          Text(med.namaObat, style: palette.titleStyle(17)),
-                          Text(med.dosis, style: palette.mutedStyle(14.5)),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 56,
-                      height: 56,
-                      child: Material(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                        child: InkWell(
-                          key: Key('med-delete-${med.id}'),
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => widget.controller.deleteMedication(med.id),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: palette.border, width: 2),
-                            ),
-                            child: Icon(
-                              Icons.delete_outline_rounded,
-                              color: palette.dangerRed,
-                              size: 24,
-                            ),
+                          child: Icon(
+                            Icons.medication_rounded,
+                            size: 26,
+                            color: med.sudahDiminum ? palette.emerald : palette.amber,
                           ),
                         ),
-                      ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              StatusBadge(
+                                label: 'Jadwal: ${medicationScheduleLabel(med.jadwal)}',
+                                palette: palette,
+                                tone: StatusTone.warning,
+                              ),
+                              const SizedBox(height: 6),
+                              Text(med.namaObat, style: palette.cardTitleStyle),
+                              const SizedBox(height: 2),
+                              Text(med.dosis, style: palette.mutedStyle(16)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: palette.itemSpacing + 2),
+                    AccessibleButton(
+                      key: Key('med-toggle-${med.id}'),
+                      label: med.sudahDiminum
+                          ? 'Sudah Diminum (Ketuk Ubah)'
+                          : 'Tandai Sudah Minum',
+                      icon: Icons.check_circle_outline_rounded,
+                      palette: palette,
+                      variant: med.sudahDiminum
+                          ? AccessibleButtonVariant.secondary
+                          : AccessibleButtonVariant.primary,
+                      onPressed: () => widget.controller.toggleMedication(med.id),
+                    ),
+                    SizedBox(height: palette.itemSpacing),
+                    ElderCompactButton(
+                      key: Key('med-delete-${med.id}'),
+                      label: 'Hapus Obat Ini',
+                      icon: Icons.delete_outline_rounded,
+                      palette: palette,
+                      fullWidth: true,
+                      tone: ElderCompactTone.dangerSoft,
+                      onPressed: () async {
+                        final bool confirmed = await showElderConfirmDialog(
+                          context: context,
+                          palette: palette,
+                          title: 'Hapus Pengingat Obat?',
+                          message:
+                              'Obat "${med.namaObat}" akan dihapus dari daftar pengingat harian Anda.',
+                          confirmLabel: 'Ya, Hapus Obat',
+                          isDanger: true,
+                          icon: Icons.delete_outline_rounded,
+                        );
+                        if (confirmed) {
+                          await widget.controller.deleteMedication(med.id);
+                        }
+                      },
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                AccessibleButton(
-                  key: Key('med-toggle-${med.id}'),
-                  label: med.sudahDiminum
-                      ? 'Sudah Diminum (Ketuk Ubah)'
-                      : 'Tandai Sudah Minum',
-                  icon: Icons.check_circle_outline_rounded,
-                  palette: palette,
-                  variant: med.sudahDiminum
-                      ? AccessibleButtonVariant.secondary
-                      : AccessibleButtonVariant.primary,
-                  onPressed: () => widget.controller.toggleMedication(med.id),
-                ),
-              ],
-            ),
+              );
+            },
           ),
+          if (i < meds.length - 1) SizedBox(height: palette.itemSpacing + 2),
         ],
       ],
     );
@@ -779,98 +701,80 @@ class _TicketScreenState extends State<TicketScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text('Riwayat Kunjungan Berobat', style: palette.titleStyle(20)),
-        const SizedBox(height: 12),
-        for (final VisitHistoryItem visit in visits) ...<Widget>[
-          Container(
-            padding: const EdgeInsets.all(16),
-            margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: palette.border, width: 2),
-            ),
+        Text('Riwayat Kunjungan Berobat', style: palette.sectionTitleStyle),
+        SizedBox(height: palette.itemSpacing + 2),
+        for (int i = 0; i < visits.length; i++) ...<Widget>[
+          ElderSectionCard(
+            palette: palette,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFF93C5FD)),
-                  ),
-                  child: Text(
-                    visit.tanggal,
-                    style: const TextStyle(
-                      color: Color(0xFF0A56B3),
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13.5,
-                    ),
-                  ),
+                StatusBadge(
+                  label: visits[i].tanggal,
+                  palette: palette,
+                  tone: StatusTone.info,
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: palette.itemSpacing),
                 Text(
-                  '${visit.namaFasilitas} (${visit.poli})',
-                  style: palette.titleStyle(17),
+                  '${visits[i].namaFasilitas} (${visits[i].poli})',
+                  style: palette.cardTitleStyle,
                 ),
-                Text(
-                  visit.dokter,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF0A56B3),
-                    fontSize: 15,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(visit.diagnosaRingkas, style: palette.mutedStyle(15)),
-                const SizedBox(height: 8),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: Text(
-                    'Resep Obat: ${visit.resepObat}',
-                    style: palette.bodyStyle(14.5),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-        const SizedBox(height: 8),
-        Text('Obat Rutin yang Ditanggung BPJS', style: palette.titleStyle(18.5)),
-        const SizedBox(height: 10),
-        for (final CoveredMedicineInfo med in coveredMedicines) ...<Widget>[
-          Container(
-            padding: const EdgeInsets.all(14),
-            margin: const EdgeInsets.only(bottom: 10),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: palette.border, width: 2),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(med.nama, style: palette.titleStyle(16)),
-                Text(med.kegunaan, style: palette.mutedStyle(14.5)),
                 const SizedBox(height: 2),
                 Text(
-                  med.catatan,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF03543F),
-                    fontSize: 14,
+                  visits[i].dokter,
+                  style: palette.bodyStyle(16).copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: palette.primaryBlue,
+                      ),
+                ),
+                const SizedBox(height: 4),
+                Text(visits[i].diagnosaRingkas, style: palette.mutedStyle(16)),
+                SizedBox(height: palette.itemSpacing),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: palette.surfaceSoft,
+                    borderRadius: BorderRadius.circular(palette.controlRadius),
+                    border: Border.all(
+                      color: palette.border,
+                      width: palette.borderWidth,
+                    ),
+                  ),
+                  child: Text(
+                    'Resep Obat: ${visits[i].resepObat}',
+                    style: palette.bodyStyle(16),
                   ),
                 ),
               ],
             ),
           ),
+          if (i < visits.length - 1) SizedBox(height: palette.itemSpacing + 2),
+        ],
+        SizedBox(height: palette.sectionSpacing),
+        Text('Obat Rutin yang Ditanggung BPJS', style: palette.sectionTitleStyle),
+        SizedBox(height: palette.itemSpacing),
+        for (int i = 0; i < coveredMedicines.length; i++) ...<Widget>[
+          ElderSectionCard(
+            palette: palette,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(coveredMedicines[i].nama, style: palette.cardTitleStyle),
+                const SizedBox(height: 2),
+                Text(coveredMedicines[i].kegunaan, style: palette.mutedStyle(16)),
+                const SizedBox(height: 4),
+                Text(
+                  coveredMedicines[i].catatan,
+                  style: palette.bodyStyle(16).copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: palette.emerald,
+                      ),
+                ),
+              ],
+            ),
+          ),
+          if (i < coveredMedicines.length - 1) SizedBox(height: palette.itemSpacing),
         ],
       ],
     );
@@ -895,59 +799,10 @@ class _IconLine extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(icon, size: 19, color: const Color(0xFF0A56B3)),
+          Icon(icon, size: 22, color: palette.primaryBlue),
           const SizedBox(width: 8),
-          Expanded(child: Text(text, style: palette.bodyStyle(15))),
+          Expanded(child: Text(text, style: palette.bodyStyle(16))),
         ],
-      ),
-    );
-  }
-}
-
-class _SubTabPill extends StatelessWidget {
-  const _SubTabPill({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.palette,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final JknPalette palette;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? const Color(0xFF0A56B3) : Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          width: double.infinity,
-          constraints: const BoxConstraints(minHeight: 54),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: selected ? const Color(0xFF08428A) : palette.border,
-              width: 2,
-            ),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 14.5 * palette.fontScaleFactor.clamp(1.0, 1.15),
-              fontWeight: FontWeight.w800,
-              color: selected ? Colors.white : const Color(0xFF0F172A),
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -971,53 +826,19 @@ class _StepIndicatorRow extends StatelessWidget {
     };
     const List<String> labels = <String>['1. Terdaftar', '2. Sudah Tiba', '3. Dipanggil'];
 
-    if (palette.isJumbo) {
+    if (palette.isJumbo || palette.isEkstra) {
       return Column(
         children: List<Widget>.generate(3, (int i) {
           final bool isCur = i == activeIdx;
           final bool passed = i < activeIdx;
-          return Container(
-            margin: const EdgeInsets.only(bottom: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: isCur
-                  ? const Color(0xFF0A56B3)
-                  : passed
-                      ? const Color(0xFFECFDF5)
-                      : const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: isCur
-                    ? const Color(0xFF08428A)
-                    : passed
-                        ? const Color(0xFF10B981)
-                        : palette.border,
-                width: 2,
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                if (passed || isCur) ...<Widget>[
-                  Icon(
-                    Icons.check_circle_rounded,
-                    size: 18,
-                    color: isCur ? Colors.white : const Color(0xFF03543F),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                Text(
-                  labels[i],
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: isCur
-                        ? Colors.white
-                        : passed
-                            ? const Color(0xFF03543F)
-                            : const Color(0xFF334155),
-                  ),
-                ),
-              ],
+          return Padding(
+            padding: EdgeInsets.only(bottom: i < 2 ? palette.itemSpacing - 2 : 0),
+            child: _StepTile(
+              label: labels[i],
+              isCur: isCur,
+              passed: passed,
+              palette: palette,
+              horizontal: true,
             ),
           );
         }),
@@ -1029,53 +850,101 @@ class _StepIndicatorRow extends StatelessWidget {
         final bool isCur = i == activeIdx;
         final bool passed = i < activeIdx;
         return Expanded(
-          child: Container(
-            margin: EdgeInsets.only(right: i < 2 ? 6 : 0),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-            decoration: BoxDecoration(
-              color: isCur
-                  ? const Color(0xFF0A56B3)
-                  : passed
-                      ? const Color(0xFFECFDF5)
-                      : const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: isCur
-                    ? const Color(0xFF08428A)
-                    : passed
-                        ? const Color(0xFF10B981)
-                        : palette.border,
-                width: 2,
-              ),
-            ),
-            child: Column(
-              children: <Widget>[
-                if (passed || isCur) ...<Widget>[
-                  Icon(
-                    Icons.check_circle_rounded,
-                    size: 18,
-                    color: isCur ? Colors.white : const Color(0xFF03543F),
-                  ),
-                  const SizedBox(height: 3),
-                ],
-                Text(
-                  labels[i],
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                    color: isCur
-                        ? Colors.white
-                        : passed
-                            ? const Color(0xFF03543F)
-                            : const Color(0xFF334155),
-                  ),
-                ),
-              ],
+          child: Padding(
+            padding: EdgeInsets.only(right: i < 2 ? 8 : 0),
+            child: _StepTile(
+              label: labels[i],
+              isCur: isCur,
+              passed: passed,
+              palette: palette,
+              horizontal: false,
             ),
           ),
         );
       }),
+    );
+  }
+}
+
+class _StepTile extends StatelessWidget {
+  const _StepTile({
+    required this.label,
+    required this.isCur,
+    required this.passed,
+    required this.palette,
+    required this.horizontal,
+  });
+
+  final String label;
+  final bool isCur;
+  final bool passed;
+  final JknPalette palette;
+  final bool horizontal;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color bg = isCur
+        ? palette.primaryBlue
+        : passed
+            ? (palette.warmAntiGlare ? palette.surfaceSoft : const Color(0xFFECFDF5))
+            : palette.surfaceSoft;
+    final Color border = isCur
+        ? palette.deepNavy
+        : passed
+            ? palette.emerald
+            : palette.border;
+    final Color fg = isCur
+        ? Colors.white
+        : passed
+            ? palette.emerald
+            : palette.textSecondary;
+
+    return Container(
+      constraints: BoxConstraints(minHeight: palette.compactButtonHeight),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(palette.controlRadius),
+        border: Border.all(
+          color: border,
+          width: isCur ? palette.activeBorderWidth : palette.borderWidth,
+        ),
+      ),
+      child: horizontal
+          ? Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                if (passed || isCur) ...<Widget>[
+                  Icon(Icons.check_circle_rounded, size: 20, color: fg),
+                  const SizedBox(width: 8),
+                ],
+                Text(
+                  label,
+                  style: palette.bodyStyle(16).copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: fg,
+                      ),
+                ),
+              ],
+            )
+          : Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                if (passed || isCur) ...<Widget>[
+                  Icon(Icons.check_circle_rounded, size: 20, color: fg),
+                  const SizedBox(height: 4),
+                ],
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: palette.bodyStyle(16).copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: fg,
+                        height: 1.15,
+                      ),
+                ),
+              ],
+            ),
     );
   }
 }

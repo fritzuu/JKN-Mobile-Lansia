@@ -5,9 +5,12 @@ import '../models/jkn_models.dart';
 import '../state/jkn_controller.dart';
 import '../theme/jkn_theme.dart';
 import '../widgets/accessible_button.dart';
+import '../widgets/elder_choice_card.dart';
+import '../widgets/elder_section_card.dart';
 import '../widgets/status_badge.dart';
 
-/// 2-Step Queue Booking Wizard matching Web QueueWizardScreen + WizardStepOne + WideDatePicker + WizardStepTwo 1:1.
+/// Guided 2-Step Queue Booking Wizard using standardized [ElderSectionCard],
+/// [ElderChoiceCard], [ElderCompactButton], and hit-safe external spacing.
 class QueueWizardScreen extends StatefulWidget {
   const QueueWizardScreen({
     super.key,
@@ -83,42 +86,37 @@ class _QueueWizardScreenState extends State<QueueWizardScreen> {
   Widget build(BuildContext context) {
     final JknPalette palette = widget.palette;
     final List<Patient> members = widget.controller.account.familyMembers;
+    final List<String> dynamicWeekLabels = buildWeekLabels();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
       children: <Widget>[
-        // Top Step Progress Card matching Web
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: palette.border, width: palette.borderWidth),
-          ),
+        ElderSectionCard(
+          palette: palette,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               StatusBadge(
-                label: 'ANTREAN: LANGKAH $_step / 2',
+                label: 'Antrean: Langkah $_step dari 2',
                 palette: palette,
                 tone: StatusTone.info,
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: palette.itemSpacing),
               Text(
                 _step == 1
                     ? 'Pilih Tempat & Jadwal Berobat'
-                    : 'Periksa Lagi Pilihan Anda',
-                style: palette.titleStyle(20),
+                    : 'Periksa Kembali Pilihan Anda',
+                style: palette.sectionTitleStyle,
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: palette.itemSpacing + 2),
               Row(
                 children: <Widget>[
                   Expanded(
                     child: Container(
                       height: 10,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0A56B3),
-                        borderRadius: BorderRadius.circular(999),
+                        color: palette.primaryBlue,
+                        borderRadius: BorderRadius.circular(palette.badgeRadius),
                       ),
                     ),
                   ),
@@ -127,10 +125,8 @@ class _QueueWizardScreenState extends State<QueueWizardScreen> {
                     child: Container(
                       height: 10,
                       decoration: BoxDecoration(
-                        color: _step == 2
-                            ? const Color(0xFF0A56B3)
-                            : const Color(0xFFE2E8F0),
-                        borderRadius: BorderRadius.circular(999),
+                        color: _step == 2 ? palette.primaryBlue : palette.surfaceSoft,
+                        borderRadius: BorderRadius.circular(palette.badgeRadius),
                       ),
                     ),
                   ),
@@ -139,239 +135,154 @@ class _QueueWizardScreenState extends State<QueueWizardScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        SizedBox(height: palette.sectionSpacing),
 
         if (_step == 1) ...<Widget>[
           // 1. Pasien yang Berobat
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: palette.border, width: palette.borderWidth),
-            ),
+          ElderSectionCard(
+            palette: palette,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Row(
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: palette.itemSpacing,
+                  runSpacing: palette.itemSpacing,
                   children: <Widget>[
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text('1. Pasien yang Berobat:', style: palette.mutedStyle(14)),
-                          Text(_bookingPatient.sapaan, style: palette.titleStyle(17.5)),
-                        ],
-                      ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text('1. Pasien yang Berobat', style: palette.mutedStyle(16)),
+                        const SizedBox(height: 2),
+                        Text(_bookingPatient.sapaan, style: palette.cardTitleStyle),
+                      ],
                     ),
                     if (members.length > 1)
-                      OutlinedButton.icon(
+                      ElderCompactButton(
+                        label: _showFamilyPicker ? 'Tutup' : 'Ganti Pasien',
+                        icon: Icons.people_alt_rounded,
+                        palette: palette,
+                        tone: ElderCompactTone.primarySoft,
                         onPressed: () =>
                             setState(() => _showFamilyPicker = !_showFamilyPicker),
-                        icon: const Icon(Icons.people_alt_rounded, size: 18),
-                        label: Text(_showFamilyPicker ? 'Tutup' : 'Ganti'),
                       ),
                   ],
                 ),
                 if (_showFamilyPicker && members.length > 1) ...<Widget>[
-                  const SizedBox(height: 10),
-                  for (final Patient m in members) ...<Widget>[
-                    Material(
-                      color: m.id == _selectedPatientId
-                          ? const Color(0xFFEFF6FF)
-                          : const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(16),
-                      child: InkWell(
-                        onTap: () => setState(() {
-                          _selectedPatientId = m.id;
-                          _showFamilyPicker = false;
-                        }),
-                        borderRadius: BorderRadius.circular(16),
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          margin: const EdgeInsets.only(bottom: 8),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: m.id == _selectedPatientId
-                                  ? const Color(0xFF0A56B3)
-                                  : palette.border,
-                              width: 2,
-                            ),
-                          ),
-                          child: Row(
-                            children: <Widget>[
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: <Widget>[
-                                    Text(m.sapaan, style: palette.titleStyle(16)),
-                                    Text(
-                                      'Kartu: ${m.nomorKartu}',
-                                      style: palette.mutedStyle(13.5),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (m.id == _selectedPatientId)
-                                const Icon(Icons.check_circle_rounded,
-                                    color: Color(0xFF0A56B3)),
-                            ],
-                          ),
-                        ),
-                      ),
+                  SizedBox(height: palette.itemSpacing + 2),
+                  for (int i = 0; i < members.length; i++) ...<Widget>[
+                    ElderChoiceCard(
+                      title: members[i].sapaan,
+                      subtitle: 'No. Kartu: ${members[i].nomorKartu}',
+                      selected: members[i].id == _selectedPatientId,
+                      palette: palette,
+                      onTap: () => setState(() {
+                        _selectedPatientId = members[i].id;
+                        _showFamilyPicker = false;
+                      }),
                     ),
+                    if (i < members.length - 1) SizedBox(height: palette.itemSpacing),
                   ],
                 ],
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: palette.sectionSpacing),
 
-          // 2. Mau Berobat ke Mana?
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: palette.border, width: palette.borderWidth),
-            ),
+          // 2. Tujuan Fasilitas
+          ElderSectionCard(
+            palette: palette,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text('2. Mau Berobat ke Mana?', style: palette.titleStyle(18)),
-                const SizedBox(height: 10),
-                for (final FacilityOption fac in _facilities) ...<Widget>[
-                  Material(
-                    key: Key('facility-option-${fac.id}'),
-                    color: fac.id == _selectedFacilityId
-                        ? const Color(0xFFEFF6FF)
-                        : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(18),
-                    child: InkWell(
-                      onTap: () => setState(() {
-                        _selectedFacilityId = fac.id;
-                        _ensureValidQuickDay();
-                      }),
-                      borderRadius: BorderRadius.circular(18),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(14),
-                        margin: const EdgeInsets.only(bottom: 10),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: fac.id == _selectedFacilityId
-                                ? const Color(0xFF0A56B3)
-                                : palette.border,
-                            width: fac.id == _selectedFacilityId ? 2.4 : 1.5,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Row(
-                              children: <Widget>[
-                                Expanded(
-                                  child: Text(
-                                    fac.judulSederhana,
-                                    style: palette.titleStyle(16.5),
-                                  ),
-                                ),
-                                if (fac.id == _selectedFacilityId)
-                                  const Icon(Icons.check_circle_rounded,
-                                      color: Color(0xFF0A56B3)),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              fac.namaFasilitas,
-                              style: palette.titleStyle(15.5)
-                                  .copyWith(color: const Color(0xFF0A56B3)),
-                            ),
-                            Text(fac.namaPoli, style: palette.mutedStyle(14)),
-                            if (fac.berlakuSampai != null) ...<Widget>[
-                              const SizedBox(height: 4),
-                              Text(
-                                'Rujukan aktif s/d ${fac.berlakuSampai}',
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF03543F),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
+                Text('2. Mau Berobat ke Mana?', style: palette.cardTitleStyle),
+                SizedBox(height: palette.itemSpacing + 2),
+                for (int i = 0; i < _facilities.length; i++) ...<Widget>[
+                  ElderChoiceCard(
+                    key: Key('facility-option-${_facilities[i].id}'),
+                    title: _facilities[i].judulSederhana,
+                    subtitle: '${_facilities[i].namaFasilitas} • ${_facilities[i].namaPoli}',
+                    badgeLabel: _facilities[i].berlakuSampai != null
+                        ? 'Rujukan aktif • ${_facilities[i].berlakuSampai}'
+                        : null,
+                    badgeTone: StatusTone.success,
+                    selected: _facilities[i].id == _selectedFacilityId,
+                    palette: palette,
+                    onTap: () => setState(() {
+                      _selectedFacilityId = _facilities[i].id;
+                      _ensureValidQuickDay();
+                    }),
                   ),
+                  if (i < _facilities.length - 1) SizedBox(height: palette.itemSpacing),
                 ],
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: palette.sectionSpacing),
 
-          // 3. Pilih Hari & Jam (Quick Days OR Inline WideDatePicker)
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: palette.border, width: palette.borderWidth),
-            ),
+          // 3. Hari, Jam & Keperluan
+          ElderSectionCard(
+            palette: palette,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text('3. Pilih Hari & Jam', style: palette.titleStyle(18)),
-                const SizedBox(height: 12),
+                Text('3. Pilih Hari & Jam', style: palette.cardTitleStyle),
+                SizedBox(height: palette.itemSpacing + 2),
 
                 if (_showWideCalendar)
-                  _buildWideDatePicker(palette)
+                  _buildWideDatePicker(palette, dynamicWeekLabels)
                 else ...<Widget>[
                   for (final DayOption d in _quickDays)
                     if (!d.tersedia && d.alasanTutup != null) ...<Widget>[
                       Container(
                         width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFFFBEB),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFF92400E), width: 1.8),
+                          color: palette.warmAntiGlare
+                              ? palette.surfaceSoft
+                              : const Color(0xFFFFFBEB),
+                          borderRadius: BorderRadius.circular(palette.controlRadius),
+                          border: Border.all(
+                            color: palette.amber,
+                            width: palette.borderWidth,
+                          ),
                         ),
                         child: Text(
                           d.alasanTutup!,
-                          style: const TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF92400E),
-                          ),
+                          style: palette.bodyStyle(16).copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: palette.amber,
+                              ),
                         ),
                       ),
+                      SizedBox(height: palette.itemSpacing),
                     ],
 
-                  for (final DayOption day in _quickDays) ...<Widget>[
+                  for (int i = 0; i < _quickDays.length; i++) ...<Widget>[
                     _DayOptionCard(
-                      key: Key('date-option-${day.id}'),
-                      day: day,
-                      chosen: day.id == _selectedDayId,
-                      subtitle: day.tanggalLengkap,
+                      key: Key('date-option-${_quickDays[i].id}'),
+                      day: _quickDays[i],
+                      chosen: _quickDays[i].id == _selectedDayId,
+                      subtitle: _quickDays[i].tanggalLengkap,
                       palette: palette,
-                      onTap: day.tersedia
-                          ? () => setState(() => _selectedDayId = day.id)
+                      onTap: _quickDays[i].tersedia
+                          ? () => setState(() => _selectedDayId = _quickDays[i].id)
                           : null,
                     ),
-                    const SizedBox(height: 8),
+                    SizedBox(height: palette.itemSpacing),
                   ],
 
                   if (!_quickDays.any((DayOption d) => d.id == _selectedDayId)) ...<Widget>[
                     Container(
                       padding: const EdgeInsets.all(14),
-                      margin: const EdgeInsets.only(bottom: 10),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0A56B3),
-                        borderRadius: BorderRadius.circular(16),
+                        color: palette.primaryBlue,
+                        borderRadius: BorderRadius.circular(palette.controlRadius),
+                        border: Border.all(
+                          color: palette.deepNavy,
+                          width: palette.borderWidth,
+                        ),
                       ),
                       child: Row(
                         children: <Widget>[
@@ -379,29 +290,28 @@ class _QueueWizardScreenState extends State<QueueWizardScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: <Widget>[
-                                const Text(
+                                Text(
                                   'Tanggal Kontrol Dipilih:',
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    color: Colors.white70,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                  style: palette.bodyStyle(16).copyWith(
+                                        color: const Color(0xFFF1F5F9),
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                 ),
+                                const SizedBox(height: 2),
                                 Text(
                                   _resolvedSelectedDay.tanggalLengkap,
-                                  style: const TextStyle(
-                                    fontSize: 16.5,
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                                  style: palette.cardTitleStyle.copyWith(
+                                        color: Colors.white,
+                                      ),
                                 ),
                               ],
                             ),
                           ),
-                          const Icon(Icons.check_circle_rounded, color: Colors.white),
+                          const Icon(Icons.check_circle_rounded, color: Colors.white, size: 28),
                         ],
                       ),
                     ),
+                    SizedBox(height: palette.itemSpacing),
                   ],
 
                   AccessibleButton(
@@ -413,105 +323,49 @@ class _QueueWizardScreenState extends State<QueueWizardScreen> {
                     onPressed: () => setState(() => _showWideCalendar = true),
                   ),
                 ],
-                const SizedBox(height: 16),
 
-                Text('Pilih Jam Kedatangan:', style: palette.titleStyle(16)),
-                const SizedBox(height: 8),
-                for (final String slot in _currentFacility.jamBuka) ...<Widget>[
-                  Material(
-                    color: slot == _selectedSession
-                        ? const Color(0xFF0A56B3)
-                        : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(16),
-                    child: InkWell(
-                      onTap: () => setState(() => _selectedSession = slot),
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                        margin: const EdgeInsets.only(bottom: 8),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: slot == _selectedSession
-                                ? const Color(0xFF08428A)
-                                : palette.border,
-                            width: 2,
-                          ),
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            Expanded(
-                              child: Text(
-                                slot,
-                                style: palette.titleStyle(15.5).copyWith(
-                                      color: slot == _selectedSession
-                                          ? Colors.white
-                                          : const Color(0xFF0F172A),
-                                    ),
-                              ),
-                            ),
-                            if (slot == _selectedSession)
-                              const Icon(Icons.check_circle_rounded, color: Colors.white),
-                          ],
-                        ),
-                      ),
-                    ),
+                SizedBox(height: palette.sectionSpacing),
+                Text('Pilih Jam Kedatangan:', style: palette.cardTitleStyle),
+                SizedBox(height: palette.itemSpacing),
+                for (int i = 0; i < _currentFacility.jamBuka.length; i++) ...<Widget>[
+                  ElderChoiceCard(
+                    title: _currentFacility.jamBuka[i],
+                    selected: _currentFacility.jamBuka[i] == _selectedSession,
+                    palette: palette,
+                    onTap: () =>
+                        setState(() => _selectedSession = _currentFacility.jamBuka[i]),
                   ),
+                  if (i < _currentFacility.jamBuka.length - 1)
+                    SizedBox(height: palette.itemSpacing),
                 ],
-                const SizedBox(height: 10),
 
-                Text(
-                  'Keperluan / Keluhan (Ketuk 1 Pilihan):',
-                  style: palette.titleStyle(16),
-                ),
-                const SizedBox(height: 8),
-                for (final String chip in symptomChips) ...<Widget>[
-                  Material(
-                    color: chip == _selectedComplaint
-                        ? const Color(0xFFEFF6FF)
-                        : Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    child: InkWell(
-                      onTap: () => setState(() => _selectedComplaint = chip),
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                        margin: const EdgeInsets.only(bottom: 8),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: chip == _selectedComplaint
-                                ? const Color(0xFF0A56B3)
-                                : palette.border,
-                            width: 2,
-                          ),
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            Expanded(
-                              child: Text(
-                                chip,
-                                style: palette.titleStyle(15.5).copyWith(
-                                      color: chip == _selectedComplaint
-                                          ? const Color(0xFF0A56B3)
-                                          : const Color(0xFF0F172A),
-                                    ),
-                              ),
-                            ),
-                            if (chip == _selectedComplaint)
-                              const Icon(Icons.check_circle_rounded,
-                                  color: Color(0xFF0A56B3)),
-                          ],
-                        ),
-                      ),
-                    ),
+                SizedBox(height: palette.sectionSpacing),
+                Text('Keperluan Berobat (Opsional):', style: palette.cardTitleStyle),
+                SizedBox(height: palette.itemSpacing),
+                for (int i = 0; i < symptomChips.length; i++) ...<Widget>[
+                  ElderChoiceCard(
+                    title: symptomChips[i],
+                    selected: symptomChips[i] == _selectedComplaint,
+                    palette: palette,
+                    onTap: () =>
+                        setState(() => _selectedComplaint = symptomChips[i]),
                   ),
+                  if (i < symptomChips.length - 1)
+                    SizedBox(height: palette.itemSpacing),
                 ],
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          SizedBox(height: palette.sectionSpacing),
 
+          if (!_resolvedSelectedDay.tersedia)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                'Pilih hari berobat yang masih buka agar dapat melanjutkan.',
+                style: palette.bodyStyle(16).copyWith(color: palette.dangerRed),
+              ),
+            ),
           AccessibleButton(
             key: const Key('queue-next-step-button'),
             label: 'Lanjut Periksa Ringkasan',
@@ -523,25 +377,22 @@ class _QueueWizardScreenState extends State<QueueWizardScreen> {
                 : null,
           ),
         ] else ...<Widget>[
-          // Step 2: Summary + Reassurance Box matching Web WizardStepTwo
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: const Color(0xFF0F172A), width: 2),
-            ),
+          // Step 2: Confirmation Summary
+          ElderSectionCard(
+            palette: palette,
+            borderColor: palette.textPrimary,
+            borderWidth: palette.activeBorderWidth,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text('Ringkasan Rencana Berobat Anda:', style: palette.titleStyle(19)),
-                const SizedBox(height: 12),
+                Text('Ringkasan Rencana Berobat Anda:', style: palette.sectionTitleStyle),
+                SizedBox(height: palette.itemSpacing + 2),
                 _SummaryDetail(
                   label: 'Nama Pasien',
                   value: _bookingPatient.sapaan,
                   palette: palette,
                 ),
-                const Divider(color: Color(0xFFE2E8F0)),
+                Divider(color: palette.border, thickness: 1.2),
                 _SummaryDetail(
                   label: 'Tujuan Berobat',
                   value: _currentFacility.namaFasilitas,
@@ -549,14 +400,14 @@ class _QueueWizardScreenState extends State<QueueWizardScreen> {
                   palette: palette,
                   highlightBlue: true,
                 ),
-                const Divider(color: Color(0xFFE2E8F0)),
+                Divider(color: palette.border, thickness: 1.2),
                 _SummaryDetail(
                   label: 'Hari & Jam',
                   value: _resolvedSelectedDay.tanggalLengkap,
                   subvalue: _selectedSession,
                   palette: palette,
                 ),
-                const Divider(color: Color(0xFFE2E8F0)),
+                Divider(color: palette.border, thickness: 1.2),
                 _SummaryDetail(
                   label: 'Keperluan',
                   value: _selectedComplaint,
@@ -565,34 +416,37 @@ class _QueueWizardScreenState extends State<QueueWizardScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: palette.itemSpacing + 4),
 
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFFE6F4EE),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFF03543F), width: 2),
-            ),
+          ElderSectionCard(
+            palette: palette,
+            backgroundColor: palette.warmAntiGlare
+                ? palette.surfaceSoft
+                : const Color(0xFFE6F4EE),
+            borderColor: palette.emerald,
+            borderWidth: palette.activeBorderWidth,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                const Icon(Icons.verified_user_rounded, color: Color(0xFF03543F), size: 28),
-                const SizedBox(width: 10),
+                Icon(Icons.verified_user_rounded, color: palette.emerald, size: 28),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Tenang, mengambil antrean AMAN dan tidak membatalkan rujukan atau kartu BPJS Anda.',
-                    style: palette.titleStyle(15.5).copyWith(color: const Color(0xFF03543F)),
+                    'Tenang, mengambil antrean aman dan tidak membatalkan rujukan atau kartu BPJS Anda.',
+                    style: palette.bodyStyle(16).copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: palette.emerald,
+                        ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          SizedBox(height: palette.sectionSpacing),
 
           AccessibleButton(
             key: const Key('queue-confirm-submit-button'),
-            label: 'YA, AMBIL TIKET ANTREAN',
+            label: 'Ya, Ambil Tiket Antrean',
             icon: Icons.check_circle_rounded,
             palette: palette,
             variant: AccessibleButtonVariant.primary,
@@ -603,7 +457,7 @@ class _QueueWizardScreenState extends State<QueueWizardScreen> {
               keluhan: _selectedComplaint,
             ),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: palette.itemSpacing),
           AccessibleButton(
             label: 'Kembali Ubah Pilihan',
             icon: Icons.arrow_back_rounded,
@@ -616,73 +470,82 @@ class _QueueWizardScreenState extends State<QueueWizardScreen> {
     );
   }
 
-  Widget _buildWideDatePicker(JknPalette palette) {
+  Widget _buildWideDatePicker(JknPalette palette, List<String> dynamicWeekLabels) {
     final List<DayOption> weekDays = buildWeekDateOptions(_weekOffset);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          runSpacing: 8,
           children: <Widget>[
-            OutlinedButton.icon(
+            ElderCompactButton(
+              label: 'Pilihan Cepat',
+              icon: Icons.arrow_back_rounded,
+              palette: palette,
+              tone: ElderCompactTone.neutral,
               onPressed: () => setState(() => _showWideCalendar = false),
-              icon: const Icon(Icons.arrow_back_rounded, size: 18),
-              label: const Text('Pilihan Cepat'),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                weekLabels[_weekOffset],
-                textAlign: TextAlign.right,
-                style: palette.titleStyle(14.5).copyWith(color: const Color(0xFF0A56B3)),
-              ),
+            Text(
+              dynamicWeekLabels[_weekOffset],
+              style: palette.bodyStyle(16).copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: palette.primaryBlue,
+                  ),
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: palette.itemSpacing),
         Row(
           children: <Widget>[
             Expanded(
-              child: OutlinedButton(
+              child: ElderCompactButton(
                 key: const Key('date-prev-week'),
+                label: 'Sebelumnya',
+                icon: Icons.chevron_left_rounded,
+                palette: palette,
+                fullWidth: true,
+                tone: ElderCompactTone.neutral,
                 onPressed:
                     _weekOffset > 0 ? () => setState(() => _weekOffset -= 1) : null,
-                child: const Text('← Sebelumnya'),
               ),
             ),
-            const SizedBox(width: 8),
+            SizedBox(width: palette.itemSpacing),
             Expanded(
-              child: ElevatedButton(
+              child: ElderCompactButton(
                 key: const Key('date-next-week'),
+                label: 'Minggu Depan',
+                icon: Icons.chevron_right_rounded,
+                palette: palette,
+                fullWidth: true,
+                tone: ElderCompactTone.primarySoft,
                 onPressed: _weekOffset < maxWeekOffset
                     ? () => setState(() => _weekOffset += 1)
                     : null,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFEFF6FF),
-                  foregroundColor: const Color(0xFF0A56B3),
-                ),
-                child: const Text('Minggu Depan →'),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 10),
-        for (final DayOption day in weekDays) ...<Widget>[
+        SizedBox(height: palette.itemSpacing + 2),
+        for (int i = 0; i < weekDays.length; i++) ...<Widget>[
           _DayOptionCard(
-            key: Key('wide-date-${day.id}'),
-            day: day,
-            chosen: day.id == _selectedDayId,
-            subtitle: day.alasanTutup ?? 'Jadwal Praktik Buka',
+            key: Key('wide-date-${weekDays[i].id}'),
+            day: weekDays[i],
+            chosen: weekDays[i].id == _selectedDayId,
+            subtitle: weekDays[i].alasanTutup ?? 'Jadwal Praktik Buka',
             palette: palette,
-            onTap: day.tersedia
+            onTap: weekDays[i].tersedia
                 ? () {
                     setState(() {
-                      _selectedDayId = day.id;
+                      _selectedDayId = weekDays[i].id;
                       _showWideCalendar = false;
                     });
                   }
                 : null,
           ),
-          const SizedBox(height: 8),
+          if (i < weekDays.length - 1) SizedBox(height: palette.itemSpacing),
         ],
       ],
     );
@@ -708,27 +571,30 @@ class _DayOptionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool avail = day.tersedia;
+    final BorderRadius radius = BorderRadius.circular(palette.controlRadius);
+
     return Material(
       color: !avail
-          ? const Color(0xFFFEF2F2)
+          ? (palette.warmAntiGlare ? palette.surfaceSoft : const Color(0xFFFEF2F2))
           : chosen
-              ? const Color(0xFF0A56B3)
-              : const Color(0xFFF8FAFC),
-      borderRadius: BorderRadius.circular(16),
+              ? palette.primaryBlue
+              : palette.surfaceSoft,
+      borderRadius: radius,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: radius,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          constraints: BoxConstraints(minHeight: palette.minButtonHeight),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: radius,
             border: Border.all(
               color: !avail
-                  ? const Color(0xFFFCA5A5)
+                  ? palette.dangerRed
                   : chosen
-                      ? const Color(0xFF08428A)
+                      ? palette.deepNavy
                       : palette.border,
-              width: 2,
+              width: chosen ? palette.activeBorderWidth : palette.borderWidth,
             ),
           ),
           child: Row(
@@ -739,29 +605,34 @@ class _DayOptionCard extends StatelessWidget {
                   children: <Widget>[
                     Text(
                       day.label,
-                      style: palette.titleStyle(16).copyWith(
+                      style: palette.bodyStyle(17).copyWith(
+                            fontWeight: FontWeight.w800,
                             color: !avail
-                                ? const Color(0xFF991B1B)
+                                ? palette.dangerRed
                                 : chosen
                                     ? Colors.white
-                                    : const Color(0xFF0F172A),
+                                    : palette.textPrimary,
                           ),
                     ),
+                    const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      style: palette.mutedStyle(14).copyWith(
+                      style: palette.mutedStyle(16).copyWith(
                             color: !avail
-                                ? const Color(0xFFB91C1C)
+                                ? palette.dangerRed
                                 : chosen
-                                    ? Colors.white.withValues(alpha: 0.92)
-                                    : const Color(0xFF334155),
+                                    ? const Color(0xFFF1F5F9)
+                                    : palette.textSecondary,
                           ),
                     ),
                   ],
                 ),
               ),
               if (chosen && avail)
-                const Icon(Icons.check_circle_rounded, color: Colors.white),
+                const Padding(
+                  padding: EdgeInsets.only(left: 8),
+                  child: Icon(Icons.check_circle_rounded, color: Colors.white, size: 28),
+                ),
             ],
           ),
         ),
@@ -792,15 +663,15 @@ class _SummaryDetail extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(label, style: palette.mutedStyle(14)),
+          Text(label, style: palette.mutedStyle(16)),
           const SizedBox(height: 2),
           Text(
             value,
-            style: palette.titleStyle(17).copyWith(
-                  color: highlightBlue ? const Color(0xFF0A56B3) : const Color(0xFF0F172A),
+            style: palette.cardTitleStyle.copyWith(
+                  color: highlightBlue ? palette.primaryBlue : palette.textPrimary,
                 ),
           ),
-          if (subvalue != null) Text(subvalue!, style: palette.mutedStyle(14.5)),
+          if (subvalue != null) Text(subvalue!, style: palette.mutedStyle(16)),
         ],
       ),
     );

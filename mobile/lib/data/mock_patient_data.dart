@@ -66,12 +66,12 @@ List<FacilityOption> buildFacilitiesForPatient(Patient patient) {
       id: 'fac-rs-oen',
       jenis: FacilityType.fkrtl,
       judulSederhana: 'Kontrol Dokter Saraf (Rumah Sakit Rujukan)',
-      subjudulJargonLama: 'Menggantikan: FKRTL / Poli Subspesialis',
+      subjudulJargonLama: 'Rumah sakit rujukan spesialis dengan surat rujukan',
       namaFasilitas: 'RS DR. OEN SOLO BARU',
       namaPoli: 'Poli Saraf — Kontrol Rutin',
       alamat: 'Jl. Kompleks Perumahan Solo Baru, Sukoharjo',
       nomorRujukan: '0151R0081126K000412',
-      berlakuSampai: '23 Desember 2026',
+      berlakuSampai: 'Berlaku 90 hari (Rujukan Aktif)',
       hariIniTutup: false,
       jamBuka: ['Pagi (08:00 - 11:00)', 'Siang (13:00 - 15:00)'],
     ),
@@ -79,7 +79,7 @@ List<FacilityOption> buildFacilitiesForPatient(Patient patient) {
       id: 'fac-dr-salman',
       jenis: FacilityType.fktp,
       judulSederhana: 'Dokter Keluarga / Klinik Utama',
-      subjudulJargonLama: 'Menggantikan: FKTP / Fasilitas Kesehatan Tingkat Pertama',
+      subjudulJargonLama: 'Klinik utama atau dokter keluarga untuk periksa rutin',
       namaFasilitas: patient.faskesPertama,
       namaPoli: 'Dokter Umum — Pemeriksaan & Resep',
       alamat: '${patient.alamatFaskes} • Telp: ${patient.teleponFaskes}',
@@ -192,32 +192,6 @@ AccountState createDefaultAccountState() {
   );
 }
 
-List<DayOption> buildDayOptions(bool hariIniTutup) {
-  return [
-    DayOption(
-      id: 'hari-ini',
-      label: hariIniTutup ? 'Hari Ini (Tutup)' : 'Hari Ini',
-      tanggalLengkap: 'Minggu, 29 November 2026',
-      tersedia: !hariIniTutup,
-      alasanTutup: hariIniTutup
-          ? 'Klinik sudah tutup jam ini. Pilih Besok agar langsung dapat antrean.'
-          : null,
-    ),
-    const DayOption(
-      id: 'besok',
-      label: 'Besok (Disarankan)',
-      tanggalLengkap: 'Senin, 30 November 2026',
-      tersedia: true,
-    ),
-    const DayOption(
-      id: 'lusa',
-      label: 'Lusa',
-      tanggalLengkap: 'Selasa, 1 Desember 2026',
-      tersedia: true,
-    ),
-  ];
-}
-
 const List<String> _weekdayNames = [
   'Minggu',
   'Senin',
@@ -243,35 +217,117 @@ const List<String> _monthNamesId = [
   'Desember',
 ];
 
-const int maxWeekOffset = 3;
-
-const List<String> weekLabels = [
-  'Minggu Ini (30 Nov – 6 Des)',
-  'Minggu Depan (7 – 13 Des)',
-  '2 Minggu Lagi (14 – 20 Des)',
-  '3 Minggu Lagi (21 – 27 Des)',
+const List<String> _shortMonthNamesId = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
 ];
 
-List<DayOption> buildWeekDateOptions(int weekOffset) {
-  final safeOffset = weekOffset.clamp(0, maxWeekOffset);
-  final baseDate = DateTime.utc(2026, 11, 30 + safeOffset * 7);
-  final options = <DayOption>[];
+/// Formats a [DateTime] into readable Indonesian date format (e.g. `Senin, 4 Desember 2026`).
+String formatIndonesianDate(DateTime date) {
+  final int dayIdx = date.weekday == 7 ? 0 : date.weekday;
+  final String dayName = _weekdayNames[dayIdx];
+  final String monthName = _monthNamesId[date.month - 1];
+  return '$dayName, ${date.day} $monthName ${date.year}';
+}
 
-  for (var i = 0; i < 7; i++) {
-    final current = baseDate.add(Duration(days: i));
-    final dayIdx = current.weekday == 7 ? 0 : current.weekday;
-    final dayName = _weekdayNames[dayIdx];
-    final dateNum = current.day;
-    final monthName = _monthNamesId[current.month - 1];
-    final year = current.year;
-    final isSunday = dayIdx == 0;
-    final tanggalLengkap = '$dayName, $dateNum $monthName $year';
-    final monthPadded = current.month.toString().padLeft(2, '0');
-    final datePadded = dateNum.toString().padLeft(2, '0');
+String _formatShortRange(DateTime start, DateTime end) {
+  final String startMonth = _shortMonthNamesId[start.month - 1];
+  final String endMonth = _shortMonthNamesId[end.month - 1];
+  if (start.month == end.month) {
+    return '${start.day}–${end.day} $endMonth';
+  }
+  return '${start.day} $startMonth–${end.day} $endMonth';
+}
+
+List<DayOption> buildDayOptions(bool hariIniTutup, {DateTime? now}) {
+  final DateTime today = (now ?? DateTime.now()).toLocal();
+  final DateTime d0 = DateTime(today.year, today.month, today.day);
+  final DateTime d1 = d0.add(const Duration(days: 1));
+  final DateTime d2 = d0.add(const Duration(days: 2));
+
+  final bool d0Sunday = d0.weekday == DateTime.sunday;
+  final bool todayClosed = hariIniTutup || d0Sunday;
+
+  return [
+    DayOption(
+      id: 'hari-ini',
+      label: todayClosed ? 'Hari Ini (Tutup)' : 'Hari Ini',
+      tanggalLengkap: formatIndonesianDate(d0),
+      tersedia: !todayClosed,
+      alasanTutup: todayClosed
+          ? 'Klinik sudah tutup jam ini. Pilih Besok agar langsung dapat antrean.'
+          : null,
+    ),
+    DayOption(
+      id: 'besok',
+      label: 'Besok (Disarankan)',
+      tanggalLengkap: formatIndonesianDate(d1),
+      tersedia: d1.weekday != DateTime.sunday,
+      alasanTutup: d1.weekday == DateTime.sunday
+          ? 'Besok hari Minggu (klinik tutup). Pilih Lusa atau Pilih Tanggal Lain.'
+          : null,
+    ),
+    DayOption(
+      id: 'lusa',
+      label: 'Lusa',
+      tanggalLengkap: formatIndonesianDate(d2),
+      tersedia: d2.weekday != DateTime.sunday,
+      alasanTutup: d2.weekday == DateTime.sunday
+          ? 'Lusa hari Minggu (klinik tutup). Pilih tanggal lain yang buka.'
+          : null,
+    ),
+  ];
+}
+
+const int maxWeekOffset = 3;
+
+List<String> buildWeekLabels({DateTime? now}) {
+  final DateTime today = (now ?? DateTime.now()).toLocal();
+  final DateTime base = DateTime(today.year, today.month, today.day);
+  const List<String> prefixes = <String>[
+    '7 Hari Ini',
+    'Minggu Depan',
+    '2 Minggu Lagi',
+    '3 Minggu Lagi',
+  ];
+  return List<String>.generate(maxWeekOffset + 1, (int offset) {
+    final DateTime start = base.add(Duration(days: offset * 7));
+    final DateTime end = start.add(const Duration(days: 6));
+    return '${prefixes[offset]} (${_formatShortRange(start, end)})';
+  });
+}
+
+List<String> get weekLabels => buildWeekLabels();
+
+List<DayOption> buildWeekDateOptions(int weekOffset, {DateTime? now}) {
+  final int safeOffset = weekOffset.clamp(0, maxWeekOffset);
+  final DateTime today = (now ?? DateTime.now()).toLocal();
+  final DateTime baseDate = DateTime(today.year, today.month, today.day)
+      .add(Duration(days: safeOffset * 7));
+  final List<DayOption> options = <DayOption>[];
+
+  for (int i = 0; i < 7; i++) {
+    final DateTime current = baseDate.add(Duration(days: i));
+    final int dayIdx = current.weekday == 7 ? 0 : current.weekday;
+    final String dayName = _weekdayNames[dayIdx];
+    final bool isSunday = dayIdx == 0;
+    final String tanggalLengkap = formatIndonesianDate(current);
+    final String monthPadded = current.month.toString().padLeft(2, '0');
+    final String datePadded = current.day.toString().padLeft(2, '0');
 
     options.add(
       DayOption(
-        id: 'tgl-$year-$monthPadded-$datePadded',
+        id: 'tgl-${current.year}-$monthPadded-$datePadded',
         label: isSunday ? '$dayName (Libur / Tutup)' : tanggalLengkap,
         tanggalLengkap: tanggalLengkap,
         tersedia: !isSunday,
@@ -283,13 +339,13 @@ List<DayOption> buildWeekDateOptions(int weekOffset) {
   return options;
 }
 
-DayOption findDayOptionById(String dayId, bool hariIniTutup) {
-  final quick = buildDayOptions(hariIniTutup);
-  for (final d in quick) {
+DayOption findDayOptionById(String dayId, bool hariIniTutup, {DateTime? now}) {
+  final List<DayOption> quick = buildDayOptions(hariIniTutup, now: now);
+  for (final DayOption d in quick) {
     if (d.id == dayId) return d;
   }
-  for (var week = 0; week <= maxWeekOffset; week++) {
-    for (final d in buildWeekDateOptions(week)) {
+  for (int week = 0; week <= maxWeekOffset; week++) {
+    for (final DayOption d in buildWeekDateOptions(week, now: now)) {
       if (d.id == dayId) return d;
     }
   }

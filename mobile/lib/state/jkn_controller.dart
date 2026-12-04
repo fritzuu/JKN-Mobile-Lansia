@@ -6,12 +6,27 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../data/mock_patient_data.dart';
 import '../models/jkn_models.dart';
+import '../services/biometric_service.dart';
 import '../services/storage_service.dart';
 import '../services/tactile_service.dart';
 import '../services/voice_service.dart';
 
 /// Sub-screens opened on top of the main tab shell, preserving predictable Back behavior.
 enum SubScreen { none, kartu, daftarAntrean, tiket, panduanSos }
+
+class _NavEntry {
+  const _NavEntry({
+    required this.tab,
+    required this.subScreen,
+    required this.ticketTab,
+    required this.helpTab,
+  });
+
+  final TabRoute tab;
+  final SubScreen subScreen;
+  final int ticketTab;
+  final int helpTab;
+}
 
 /// Central application controller holding patient account state, elder preferences,
 /// active queue ticket, medication check-offs, and multimodal voice/haptic helpers.
@@ -20,13 +35,18 @@ class JknController extends ChangeNotifier {
     required this.storage,
     required this.voice,
     required this.tactile,
+    BiometricService? biometric,
     this.enablePlatformDialer = true,
-  })  : _prefs = const ElderPrefs(),
-        _account = createDefaultAccountState();
+  })  : biometric = biometric ?? BiometricService(enabledPlatformCalls: enablePlatformDialer),
+        _prefs = const ElderPrefs(),
+        _account = createDefaultAccountState() {
+    voice.onSpeakingChanged = (_) => notifyListeners();
+  }
 
   final StorageService storage;
   final VoiceService voice;
   final TactileService tactile;
+  final BiometricService biometric;
   final bool enablePlatformDialer;
 
   ElderPrefs _prefs;
@@ -37,6 +57,8 @@ class JknController extends ChangeNotifier {
   SubScreen _subScreen = SubScreen.none;
   int _ticketInitialSubTab = 0; // 0 = Tiket, 1 = Obat Harian, 2 = Riwayat
   int _helpInitialSubTab = 0; // 0 = Darurat SOS, 1 = Cek Sehat, 2 = Panduan
+  final List<_NavEntry> _history = <_NavEntry>[];
+  int _ticketSequence = 0;
 
   bool _isLoading = false;
   bool _isElderSettingsOpen = false;
@@ -54,6 +76,8 @@ class JknController extends ChangeNotifier {
   SubScreen get subScreen => _subScreen;
   int get ticketInitialSubTab => _ticketInitialSubTab;
   int get helpInitialSubTab => _helpInitialSubTab;
+  bool get canGoBack => _history.isNotEmpty;
+  bool get isSpeaking => voice.isSpeaking;
   bool get isLoading => _isLoading;
   bool get isElderSettingsOpen => _isElderSettingsOpen;
   String? get bannerMessage => _bannerMessage;
@@ -113,15 +137,86 @@ class JknController extends ChangeNotifier {
     await voice.speak(text);
   }
 
-  Future<void> stopVoice() => voice.stop();
+  Future<void> stopVoice() async {
+    await voice.stop();
+    notifyListeners();
+  }
+
+  /// Returns pending medications matching the current time of day window.
+  List<MedicationItem> dueMedicationsNow({DateTime? now}) {
+    final int hour = (now ?? DateTime.now()).hour;
+    final MedicationSchedule activeSlot;
+    if (hour < 11) {
+      activeSlot = MedicationSchedule.pagi;
+    } else if (hour < 17) {
+      activeSlot = MedicationSchedule.siang;
+    } else {
+      activeSlot = MedicationSchedule.malam;
+    }
+    return _account.medications
+        .where((MedicationItem m) => !m.sudahDiminum && m.jadwal == activeSlot)
+        .toList();
+  }
 
   // --- Navigation ---
 
+  void _pushHistoryIfChanged() {
+    final _NavEntry current = _NavEntry(
+      tab: _activeTab,
+      subScreen: _subScreen,
+      ticketTab: _ticketInitialSubTab,
+      helpTab: _helpInitialSubTab,
+    );
+    if (_history.isNotEmpty) {
+      final _NavEntry top = _history.last;
+      if (top.tab == current.tab &&
+          top.subScreen == current.subScreen &&
+          top.ticketTab == current.ticketTab &&
+          top.helpTab == current.helpTab) {
+        return;
+      }
+    }
+    _history.add(current);
+    if (_history.length > 20) {
+      _history.removeAt(0);
+    }
+  }
+
+  void _speakCurrentDestination() {
+    if (!_prefs.autoVoice) return;
+    final String summary = switch (_subScreen) {
+      SubScreen.kartu => 'Kartu Digital JKN milik ${patient.nama}.',
+      SubScreen.daftarAntrean => 'Layar Daftar Antrean Periksa Dokter.',
+      SubScreen.tiket => _ticketInitialSubTab == 1
+          ? 'Daftar pengingat minum obat harian. Masih ada $pendingMedicationCount obat yang belum diminum.'
+          : _ticketInitialSubTab == 2
+              ? 'Riwayat kunjungan dokter dan daftar obat yang ditanggung BPJS.'
+              : (_activeTicket != null
+                  ? 'Tiket antrean aktif nomor ${_activeTicket!.nomorAntrean} di ${_activeTicket!.namaFasilitas}.'
+                  : 'Belum ada tiket antrean aktif.'),
+      SubScreen.panduanSos => _helpInitialSubTab == 1
+          ? 'Cek Sehat Lansia. Jawab 4 pertanyaan sederhana.'
+          : _helpInitialSubTab == 2
+              ? 'Panduan penggunaan aplikasi untuk lansia.'
+              : 'Layar Telepon Keluarga dan bantuan darurat.',
+      SubScreen.none => switch (_activeTab) {
+          TabRoute.beranda => 'Beranda Mobile JKN Mode Lansia. Pilih satu dari 4 menu utama.',
+          TabRoute.notifikasi => 'Menu Pengingat dan Jadwal Hari Ini.',
+          TabRoute.profil => 'Halaman Profil Peserta dan Pengaturan Mode Lansia.',
+          TabRoute.menu => 'Daftar seluruh menu layanan lainnya.',
+        },
+    };
+    voice.speak(summary);
+  }
+
   void selectTab(TabRoute tab) {
     feedback();
+    if (_subScreen == SubScreen.none && _activeTab == tab) return;
+    _pushHistoryIfChanged();
     _activeTab = tab;
     _subScreen = SubScreen.none;
     notifyListeners();
+    _speakCurrentDestination();
   }
 
   void openSubScreen(
@@ -130,17 +225,44 @@ class JknController extends ChangeNotifier {
     int helpTab = 0,
   }) {
     feedback();
+    if (_subScreen != screen ||
+        _ticketInitialSubTab != ticketTab ||
+        _helpInitialSubTab != helpTab) {
+      _pushHistoryIfChanged();
+    }
     _ticketInitialSubTab = ticketTab;
     _helpInitialSubTab = helpTab;
     _subScreen = screen;
     notifyListeners();
+    _speakCurrentDestination();
+  }
+
+  /// Navigates back to the previous tab/sub-screen in history, falling back to Home.
+  void goBack() {
+    feedback();
+    if (_history.isNotEmpty) {
+      final _NavEntry prev = _history.removeLast();
+      _activeTab = prev.tab;
+      _subScreen = prev.subScreen;
+      _ticketInitialSubTab = prev.ticketTab;
+      _helpInitialSubTab = prev.helpTab;
+      notifyListeners();
+      _speakCurrentDestination();
+      return;
+    }
+    _subScreen = SubScreen.none;
+    _activeTab = TabRoute.beranda;
+    notifyListeners();
+    _speakCurrentDestination();
   }
 
   void goHome() {
     feedback();
+    _history.clear();
     _subScreen = SubScreen.none;
     _activeTab = TabRoute.beranda;
     notifyListeners();
+    _speakCurrentDestination();
   }
 
   void openElderSettings() {
@@ -176,9 +298,16 @@ class JknController extends ChangeNotifier {
   }
 
   Future<void> loginBiometric() async {
+    final BiometricAttemptResult result = await biometric.authenticateElder();
+    if (!result.isSuccess) {
+      await feedback(kind: TactileFeedbackKind.warning);
+      _showBanner(result.message, isError: true);
+      return;
+    }
     await feedback(kind: TactileFeedbackKind.confirm);
     _prefs = _prefs.copyWith(isAuthenticated: true, lastAuthMode: AuthMode.biometrik);
     await storage.saveElderPrefs(_prefs);
+    _history.clear();
     _activeTab = TabRoute.beranda;
     _subScreen = SubScreen.none;
     notifyListeners();
@@ -402,7 +531,7 @@ class JknController extends ChangeNotifier {
     );
     await storage.saveAccountState(_account);
     notifyListeners();
-    _showBanner('Data kartu & Faskes Tingkat 1 berhasil disimpan.');
+    _showBanner('Data kartu & Klinik Utama berhasil disimpan.');
   }
 
   Future<void> copyCardNumber() async {
@@ -424,7 +553,15 @@ class JknController extends ChangeNotifier {
     required String keluhan,
   }) async {
     await feedback(kind: TactileFeedbackKind.confirm);
-    final String queueNumber = facility.jenis == FacilityType.fkrtl ? 'A-014' : 'P-009';
+    _ticketSequence++;
+    final int numSuffix = (facility.jenis == FacilityType.fkrtl ? 13 : 8) + _ticketSequence;
+    final String queueNumber =
+        '${facility.jenis == FacilityType.fkrtl ? 'A' : 'P'}-${numSuffix.toString().padLeft(3, '0')}';
+    final String perkiraan = sesiJam.startsWith('Pagi')
+        ? '08:40 WIB'
+        : sesiJam.startsWith('Siang')
+            ? '13:30 WIB'
+            : '16:30 WIB';
     final QueueTicket ticket = QueueTicket(
       kodeBooking: 'JKN-${DateTime.now().millisecondsSinceEpoch % 9000 + 1000}',
       nomorAntrean: queueNumber,
@@ -438,7 +575,7 @@ class JknController extends ChangeNotifier {
       hariLabel: day.label,
       tanggalLengkap: day.tanggalLengkap,
       sesiJam: sesiJam,
-      perkiraanDipanggil: sesiJam.startsWith('Pagi') ? '08:40 WIB' : '13:30 WIB',
+      perkiraanDipanggil: perkiraan,
       sisaAntrean: 3,
       keluhan: keluhan.trim().isEmpty ? 'Kontrol rutin lansia' : keluhan.trim(),
       statusTahap: QueueStatusStep.terdaftar,
@@ -447,6 +584,7 @@ class JknController extends ChangeNotifier {
 
     _activeTicket = ticket;
     await storage.saveActiveTicket(ticket);
+    _pushHistoryIfChanged();
     _ticketInitialSubTab = 0;
     _subScreen = SubScreen.tiket;
     notifyListeners();
@@ -668,6 +806,7 @@ class JknController extends ChangeNotifier {
 
   @override
   void dispose() {
+    voice.onSpeakingChanged = null;
     _medUndoTimer?.cancel();
     _bannerTimer?.cancel();
     super.dispose();

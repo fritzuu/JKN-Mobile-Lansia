@@ -21,11 +21,11 @@ Future<bool> showElderConfirmDialog({
       return Dialog(
         backgroundColor: palette.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(palette.cardRadius),
           side: BorderSide(color: palette.border, width: palette.borderWidth),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(22),
+          padding: palette.cardPadding,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -33,13 +33,13 @@ Future<bool> showElderConfirmDialog({
               Row(
                 children: <Widget>[
                   Container(
-                    width: 48,
-                    height: 48,
+                    width: palette.iconBoxSize,
+                    height: palette.iconBoxSize,
                     decoration: BoxDecoration(
                       color: isDanger
                           ? const Color(0xFFFEE2E2)
                           : const Color(0xFFDBEAFE),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(palette.iconBoxRadius),
                     ),
                     child: Icon(
                       icon,
@@ -49,13 +49,13 @@ Future<bool> showElderConfirmDialog({
                   ),
                   const SizedBox(width: 14),
                   Expanded(
-                    child: Text(title, style: palette.titleStyle(20)),
+                    child: Text(title, style: palette.sectionTitleStyle),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: palette.itemSpacing + 4),
               Text(message, style: palette.bodyStyle(16)),
-              const SizedBox(height: 20),
+              SizedBox(height: palette.sectionSpacing),
               AccessibleButton(
                 label: confirmLabel,
                 palette: palette,
@@ -64,7 +64,7 @@ Future<bool> showElderConfirmDialog({
                     : AccessibleButtonVariant.emerald,
                 onPressed: () => Navigator.of(dialogContext).pop(true),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: palette.itemSpacing),
               AccessibleButton(
                 label: cancelLabel,
                 palette: palette,

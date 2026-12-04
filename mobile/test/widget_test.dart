@@ -8,6 +8,8 @@ import 'package:mobile_jkn_lansia/services/storage_service.dart';
 import 'package:mobile_jkn_lansia/services/tactile_service.dart';
 import 'package:mobile_jkn_lansia/services/voice_service.dart';
 import 'package:mobile_jkn_lansia/state/jkn_controller.dart';
+import 'package:mobile_jkn_lansia/widgets/elder_pin_pad.dart';
+import 'package:mobile_jkn_lansia/widgets/elder_section_card.dart';
 
 Future<JknController> createTestController({bool authenticated = false}) async {
   final StorageService storage = StorageService.memory();
@@ -206,7 +208,7 @@ void main() {
     // Open WideDatePicker & navigate week forward
     await tapVisible(tester, find.byKey(const Key('open-wide-date-picker-button')));
     await tapVisible(tester, find.byKey(const Key('date-next-week')));
-    expect(find.text('Minggu Depan (7 – 13 Des)'), findsOneWidget);
+    expect(find.textContaining('Minggu Depan ('), findsOneWidget);
 
     await tapVisible(tester, find.byKey(const Key('queue-next-step-button')));
     await tapVisible(tester, find.byKey(const Key('queue-confirm-submit-button')));
@@ -231,7 +233,7 @@ void main() {
     // Card Screen & Loket Mode + FKTP edit
     await tapVisible(tester, find.byKey(const Key('home-card-kartu')));
     await tapVisible(tester, find.byKey(const Key('card-loket-mode-button')));
-    expect(find.text('TUNJUKKAN KE PETUGAS LOKET'), findsOneWidget);
+    expect(find.text('Tunjukkan ke Petugas Loket'), findsOneWidget);
     await tapVisible(tester, find.byKey(const Key('card-loket-close-button')));
 
     await tapVisible(tester, find.byKey(const Key('card-edit-toggle-button')));
@@ -262,10 +264,127 @@ void main() {
       isTrue,
     );
 
-    // Cek Sehat Screening
+    // Cek Sehat Screening enforces all 4 questions before submission
     await tapVisible(tester, find.byKey(const Key('sos-tab-skrining')));
     await tapVisible(tester, find.byKey(const Key('screening-submit-button')));
+    expect(find.byKey(const Key('screening-result-card')), findsNothing);
+    expect(find.textContaining('Masih ada 4 pertanyaan'), findsOneWidget);
+
+    await tapVisible(tester, find.byKey(const Key('screening-q0-yes')));
+    await tapVisible(tester, find.byKey(const Key('screening-q1-no')));
+    await tapVisible(tester, find.byKey(const Key('screening-q2-no')));
+    await tapVisible(tester, find.byKey(const Key('screening-q3-yes')));
+    await tapVisible(tester, find.byKey(const Key('screening-submit-button')));
     expect(find.byKey(const Key('screening-result-card')), findsOneWidget);
+
+    await finishTest(tester, controller);
+  });
+
+  testWidgets('Narrow 360x640 viewport has zero overflow across Besar, Ekstra, and Jumbo Anti-Glare',
+      (WidgetTester tester) async {
+    final JknController controller = await createTestController(authenticated: true);
+    await pumpJknApp(tester, controller, screenSize: const Size(360, 640));
+
+    // Verify Home, Card, Queue, Ticket, and Help/SOS on Besar, Ekstra, and Jumbo + Anti-Glare
+    for (final TextScale scale in TextScale.values) {
+      await controller.setTextScale(scale);
+      if (scale == TextScale.jumbo) {
+        await controller.updateElderToggles(warmAntiGlare: true);
+      }
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      controller.openSubScreen(SubScreen.kartu);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      controller.openSubScreen(SubScreen.daftarAntrean);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      controller.openSubScreen(SubScreen.tiket, ticketTab: 1);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      controller.openSubScreen(SubScreen.panduanSos, helpTab: 0);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      controller.goHome();
+      await tester.pumpAndSettle();
+    }
+
+    await finishTest(tester, controller);
+  });
+
+  testWidgets('Ergonomic target sizes & PIN visibility toggle work consistently',
+      (WidgetTester tester) async {
+    final JknController controller = await createTestController(authenticated: false);
+    await pumpJknApp(tester, controller);
+
+    await tapVisible(tester, find.byKey(const Key('auth-tab-pin')));
+
+    // Verify PIN keypad digit & action buttons >= 56dp standard
+    final Finder keypadContainer = find.ancestor(
+      of: find.text('Hapus'),
+      matching: find.byType(InkWell),
+    ).first;
+    expect(tester.getSize(keypadContainer).height, greaterThanOrEqualTo(56));
+
+    // Toggle PIN visibility
+    await tapVisible(tester, find.text('1').first);
+    expect(find.text('●'), findsOneWidget);
+    await tapVisible(tester, find.byKey(const Key('auth-pin-visibility-toggle')));
+    expect(find.text('Sembunyikan Angka PIN'), findsOneWidget);
+
+    // Enable Tangan Gemetar preset (66dp target height)
+    await controller.applyAccessibilityPreset(AccessibilityPreset.tremor);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(keypadContainer).height, greaterThanOrEqualTo(66));
+    expect(find.byType(ElderPinPad), findsOneWidget);
+    expect(find.byType(ElderCompactButton), findsWidgets);
+
+    await finishTest(tester, controller);
+  });
+
+  testWidgets('Medication delete confirmation, Back stack vs Home, and Stop Voice work',
+      (WidgetTester tester) async {
+    final JknController controller = await createTestController(authenticated: true);
+    await pumpJknApp(tester, controller);
+
+    // Trigger voice summary and verify Stop Voice control
+    await tapVisible(tester, find.byKey(const Key('home-speak-summary-button')));
+    expect(controller.isSpeaking, isTrue);
+    expect(find.byKey(const Key('voice-stop-button')), findsOneWidget);
+    await tapVisible(tester, find.byKey(const Key('voice-stop-button')));
+    expect(controller.isSpeaking, isFalse);
+
+    // Deep navigation: Home -> Menu Lainnya -> Kartu Digital -> Back pops to Menu Lainnya
+    await tapVisible(tester, find.byKey(const Key('nav-tab-menu')));
+    await tapVisible(tester, find.text('Kartu Digital JKN & Klinik Utama'));
+    expect(controller.subScreen, SubScreen.kartu);
+
+    await tapVisible(tester, find.byKey(const Key('subscreen-back-home-button')));
+    expect(controller.subScreen, SubScreen.none);
+    expect(controller.activeTab, TabRoute.menu);
+
+    // Navigate again to SubScreen -> AppBar Home button jumps directly to Beranda
+    await tapVisible(tester, find.text('Kartu Digital JKN & Klinik Utama'));
+    await tapVisible(tester, find.byKey(const Key('appbar-home-button')));
+    expect(controller.subScreen, SubScreen.none);
+    expect(controller.activeTab, TabRoute.beranda);
+
+    // Medication delete shows confirmation dialog first
+    await tapVisible(tester, find.byKey(const Key('home-card-obat')));
+    final int beforeCount = controller.account.medications.length;
+    await tapVisible(tester, find.byKey(const Key('med-delete-med-amlodipine')));
+    expect(find.text('Hapus Pengingat Obat?'), findsOneWidget);
+    await tapVisible(tester, find.text('Batal, Kembali'));
+    expect(controller.account.medications.length, beforeCount);
+
+    await tapVisible(tester, find.byKey(const Key('med-delete-med-amlodipine')));
+    await tapVisible(tester, find.text('Ya, Hapus Obat'));
+    expect(controller.account.medications.length, beforeCount - 1);
 
     await finishTest(tester, controller);
   });

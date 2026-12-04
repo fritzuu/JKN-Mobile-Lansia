@@ -5,13 +5,16 @@ import '../models/jkn_models.dart';
 import '../state/jkn_controller.dart';
 import '../theme/jkn_theme.dart';
 import '../widgets/accessible_button.dart';
+import '../widgets/confirm_dialog.dart';
+import '../widgets/elder_choice_card.dart';
+import '../widgets/elder_pin_pad.dart';
+import '../widgets/elder_section_card.dart';
 import '../widgets/status_badge.dart';
 
-/// Guided 4-Step Elder & Caregiver Account Registration Wizard:
-/// 1) Who is helping? (Keluarga / Petugas / Mandiri)
-/// 2) Identity (Nama, NIK, No. Kartu JKN, Tanggal Lahir, Alamat, FKTP) + Isi Contoh Data
-/// 3) Emergency Contact (Anak / Pendamping + HP) + Isi Contoh Kontak
-/// 4) 6-Digit Large PIN Keypad -> SELESAI & AKTIFKAN AKUN.
+/// Guided 4-Step Elder & Caregiver Account Registration Wizard with:
+/// - Standardized [ElderChoiceCard] and [ElderPinPad]
+/// - [PopScope] exit confirmation when form has unsaved progress
+/// - Human-readable validation reasons when Next/Finish buttons are disabled.
 class RegisterWizardScreen extends StatefulWidget {
   const RegisterWizardScreen({
     super.key,
@@ -40,10 +43,19 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
   FktpDirectoryItem _selectedFaskes = fktpChoices.first;
 
   final TextEditingController _pendampingNamaCtrl = TextEditingController();
-  final TextEditingController _pendampingHubCtrl = TextEditingController(text: 'Anak Kandung');
+  final TextEditingController _pendampingHubCtrl =
+      TextEditingController(text: 'Anak Kandung');
   final TextEditingController _pendampingHpCtrl = TextEditingController();
 
   String _pin = '';
+
+  bool get _hasDraftData =>
+      _step > 1 ||
+      _namaCtrl.text.trim().isNotEmpty ||
+      _nikCtrl.text.trim().isNotEmpty ||
+      _kartuCtrl.text.trim().isNotEmpty ||
+      _pendampingNamaCtrl.text.trim().isNotEmpty ||
+      _pin.isNotEmpty;
 
   @override
   void dispose() {
@@ -56,6 +68,30 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
     _pendampingHubCtrl.dispose();
     _pendampingHpCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleBackOrExit(BuildContext context) async {
+    if (_step > 1) {
+      setState(() => _step -= 1);
+      return;
+    }
+    if (!_hasDraftData) {
+      widget.onCancel();
+      return;
+    }
+    final bool confirmLeave = await showElderConfirmDialog(
+      context: context,
+      palette: widget.palette,
+      title: 'Keluar dari Pendaftaran?',
+      message: 'Isian pendaftaran Anda belum disimpan dan akan terhapus jika keluar.',
+      confirmLabel: 'Ya, Keluar Pendaftaran',
+      cancelLabel: 'Lanjutkan Mengisi',
+      isDanger: true,
+      icon: Icons.warning_amber_rounded,
+    );
+    if (confirmLeave) {
+      widget.onCancel();
+    }
   }
 
   void _fillSamplePatient() {
@@ -99,56 +135,82 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
   Widget build(BuildContext context) {
     final JknPalette palette = widget.palette;
 
-    return Scaffold(
-      backgroundColor: palette.background,
-      appBar: AppBar(
-        backgroundColor: palette.surface,
-        leadingWidth: 118,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 10),
-          child: TextButton.icon(
-            onPressed: _step > 1 ? () => setState(() => _step -= 1) : widget.onCancel,
-            icon: const Icon(Icons.arrow_back_rounded),
-            label: Text(
-              _step > 1 ? 'Kembali' : 'Tutup',
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-          ),
-        ),
-        title: Text('Daftar Akun Baru', style: palette.titleStyle(18)),
-        actions: <Widget>[
-          Padding(
-            padding: const EdgeInsets.only(right: 14),
-            child: Center(
-              child: StatusBadge(
-                label: 'Langkah $_step dari 4',
-                palette: palette,
-                tone: StatusTone.info,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, _) {
+        if (!didPop) {
+          _handleBackOrExit(context);
+        }
+      },
+      child: Scaffold(
+        backgroundColor: palette.background,
+        body: Column(
+          children: <Widget>[
+            Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: palette.surface,
+                border: Border(
+                  bottom: BorderSide(color: palette.border, width: palette.borderWidth),
+                ),
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: <Widget>[
+                          ElderCompactButton(
+                            label: _step > 1 ? 'Kembali' : 'Tutup',
+                            icon: Icons.arrow_back_rounded,
+                            palette: palette,
+                            tone: ElderCompactTone.neutral,
+                            onPressed: () => _handleBackOrExit(context),
+                          ),
+                          StatusBadge(
+                            label: 'Langkah $_step dari 4',
+                            palette: palette,
+                            tone: StatusTone.info,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text('Daftar Akun Baru', style: palette.pageTitleStyle),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
-        children: <Widget>[
-          // Step progress bar
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: _step / 4,
-              minHeight: 10,
-              backgroundColor: palette.surfaceSoft,
-              color: palette.emerald,
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
+                children: <Widget>[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(palette.badgeRadius),
+                    child: LinearProgressIndicator(
+                      value: _step / 4,
+                      minHeight: 10,
+                      backgroundColor: palette.surfaceSoft,
+                      color: palette.emerald,
+                    ),
+                  ),
+                  SizedBox(height: palette.sectionSpacing),
+                  if (_step == 1) _buildStep1(palette),
+                  if (_step == 2) _buildStep2(palette),
+                  if (_step == 3) _buildStep3(palette),
+                  if (_step == 4) _buildStep4(palette),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 18),
-
-          if (_step == 1) _buildStep1(palette),
-          if (_step == 2) _buildStep2(palette),
-          if (_step == 3) _buildStep3(palette),
-          if (_step == 4) _buildStep4(palette),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -157,46 +219,46 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text('Siapa yang Sedang Mengisi Pendaftaran?', style: palette.titleStyle(21)),
+        Text('Siapa yang Sedang Mengisi Pendaftaran?', style: palette.sectionTitleStyle),
         const SizedBox(height: 6),
         Text(
-          'Kami menyesuaikan petunjuk agar mudah diikuti baik oleh lansia sendiri maupun keluarga yang menemani.',
-          style: palette.mutedStyle(15),
+          'Kami menyesuaikan bahasa panduan agar terasa nyaman dan tidak membingungkan.',
+          style: palette.mutedStyle(16),
         ),
-        const SizedBox(height: 16),
-        _HelperChoiceCard(
+        SizedBox(height: palette.itemSpacing + 4),
+        ElderChoiceCard(
           key: const Key('reg-helper-keluarga'),
-          title: 'Anak / Cucu / Keluarga Mendampingi',
-          subtitle: 'Cara paling cepat & disarankan agar kontak darurat ikut tersimpan.',
+          title: 'Ditemani Anak / Keluarga',
+          subtitle: 'Keluarga membantu mengetik data peserta lansia',
           icon: Icons.family_restroom_rounded,
           selected: _helperRole == RegistrationHelper.keluarga,
           palette: palette,
           onTap: () => setState(() => _helperRole = RegistrationHelper.keluarga),
         ),
-        const SizedBox(height: 10),
-        _HelperChoiceCard(
+        SizedBox(height: palette.itemSpacing),
+        ElderChoiceCard(
           key: const Key('reg-helper-petugas'),
-          title: 'Petugas Puskesmas / Kader Posyandu',
-          subtitle: 'Bantu daftarkan peserta BPJS di loket atau posbindu lansia.',
+          title: 'Dibantu Petugas Klinik / Puskesmas',
+          subtitle: 'Petugas membantu aktivasi awal akun JKN',
           icon: Icons.local_hospital_rounded,
           selected: _helperRole == RegistrationHelper.petugas,
           palette: palette,
           onTap: () => setState(() => _helperRole = RegistrationHelper.petugas),
         ),
-        const SizedBox(height: 10),
-        _HelperChoiceCard(
+        SizedBox(height: palette.itemSpacing),
+        ElderChoiceCard(
           key: const Key('reg-helper-mandiri'),
-          title: 'Saya Sendiri (Mandiri)',
-          subtitle: 'Siapkan KTP atau kartu BPJS fisik di dekat Anda sebelum lanjut.',
-          icon: Icons.person_rounded,
+          title: 'Saya Lansia Mengisi Sendiri',
+          subtitle: 'Panduan lebih pelan dengan tombol contoh data',
+          icon: Icons.elderly_rounded,
           selected: _helperRole == RegistrationHelper.mandiri,
           palette: palette,
           onTap: () => setState(() => _helperRole = RegistrationHelper.mandiri),
         ),
-        const SizedBox(height: 22),
+        SizedBox(height: palette.sectionSpacing),
         AccessibleButton(
           key: const Key('reg-next-1'),
-          label: 'Lanjut ke Data Diri',
+          label: 'Lanjut ke Data KTP & BPJS',
           icon: Icons.arrow_forward_rounded,
           palette: palette,
           variant: AccessibleButtonVariant.emerald,
@@ -207,37 +269,47 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
   }
 
   Widget _buildStep2(JknPalette palette) {
-    final bool canProceed = _namaCtrl.text.trim().isNotEmpty &&
-        _nikCtrl.text.trim().length >= 8 &&
-        _kartuCtrl.text.trim().length >= 6;
+    final bool hasNama = _namaCtrl.text.trim().isNotEmpty;
+    final bool hasNik = _nikCtrl.text.trim().length >= 8;
+    final bool hasKartu = _kartuCtrl.text.trim().length >= 6;
+    final bool canProceed = hasNama && hasNik && hasKartu;
+
+    final List<String> missing = <String>[
+      if (!hasNama) 'Nama Lengkap',
+      if (!hasNik) 'NIK minimal 8 angka',
+      if (!hasKartu) 'Nomor Kartu BPJS minimal 6 angka',
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text('Data Kartu Peserta Lansia', style: palette.titleStyle(21)),
-        const SizedBox(height: 8),
-        AccessibleButton(
+        Text('Data Kartu Peserta Lansia', style: palette.sectionTitleStyle),
+        SizedBox(height: palette.itemSpacing),
+        ElderCompactButton(
           key: const Key('reg-fill-sample-patient'),
-          label: 'Isi Contoh Data (Demo Cepat)',
+          label: 'Isi Contoh Data (Simulasi)',
           icon: Icons.auto_fix_high_rounded,
           palette: palette,
-          variant: AccessibleButtonVariant.secondary,
+          fullWidth: true,
+          tone: ElderCompactTone.primarySoft,
           onPressed: _fillSamplePatient,
         ),
-        const SizedBox(height: 14),
+        SizedBox(height: palette.itemSpacing + 4),
         TextField(
           key: const Key('reg-input-nama'),
           controller: _namaCtrl,
+          style: palette.bodyStyle(17),
           onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(
             labelText: 'Nama Lengkap Sesuai KTP',
             hintText: 'Contoh: HENDRA WIJAYA',
           ),
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: palette.itemSpacing + 2),
         TextField(
           key: const Key('reg-input-nik'),
           controller: _nikCtrl,
+          style: palette.tabularNumberStyle(baseSize: 17, weight: FontWeight.w700),
           onChanged: (_) => setState(() {}),
           keyboardType: TextInputType.number,
           decoration: const InputDecoration(
@@ -245,10 +317,11 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
             hintText: '16 angka di KTP',
           ),
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: palette.itemSpacing + 2),
         TextField(
           key: const Key('reg-input-kartu'),
           controller: _kartuCtrl,
+          style: palette.tabularNumberStyle(baseSize: 17, weight: FontWeight.w700),
           onChanged: (_) => setState(() {}),
           keyboardType: TextInputType.number,
           decoration: const InputDecoration(
@@ -256,37 +329,47 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
             hintText: '13 angka di kartu BPJS',
           ),
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: palette.itemSpacing + 2),
         TextField(
           controller: _tglLahirCtrl,
+          style: palette.bodyStyle(17),
           decoration: const InputDecoration(
             labelText: 'Tanggal Lahir',
             hintText: 'Contoh: 12 Mei 1957',
           ),
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: palette.itemSpacing + 2),
         TextField(
           controller: _alamatCtrl,
+          style: palette.bodyStyle(17),
           decoration: const InputDecoration(
             labelText: 'Alamat Rumah Saat Ini',
             hintText: 'Nama jalan, RT/RW, Kecamatan',
           ),
         ),
-        const SizedBox(height: 14),
-        Text('Pilih Puskesmas / Klinik Pertama:', style: palette.titleStyle(16)),
-        const SizedBox(height: 8),
-        for (final FktpDirectoryItem item in fktpChoices) ...<Widget>[
-          _HelperChoiceCard(
-            title: item.nama,
-            subtitle: '${item.alamat} • Telp ${item.telepon}',
+        SizedBox(height: palette.sectionSpacing),
+        Text('Pilih Puskesmas / Klinik Utama:', style: palette.cardTitleStyle),
+        SizedBox(height: palette.itemSpacing),
+        for (int i = 0; i < fktpChoices.length; i++) ...<Widget>[
+          ElderChoiceCard(
+            title: fktpChoices[i].nama,
+            subtitle: '${fktpChoices[i].alamat} • Telp ${fktpChoices[i].telepon}',
             icon: Icons.local_hospital_outlined,
-            selected: _selectedFaskes.id == item.id,
+            selected: _selectedFaskes.id == fktpChoices[i].id,
             palette: palette,
-            onTap: () => setState(() => _selectedFaskes = item),
+            onTap: () => setState(() => _selectedFaskes = fktpChoices[i]),
           ),
-          const SizedBox(height: 8),
+          if (i < fktpChoices.length - 1) SizedBox(height: palette.itemSpacing),
         ],
-        const SizedBox(height: 14),
+        SizedBox(height: palette.sectionSpacing),
+        if (!canProceed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              'Lengkapi dulu: ${missing.join(', ')}.',
+              style: palette.bodyStyle(16).copyWith(color: palette.dangerRed),
+            ),
+          ),
         AccessibleButton(
           key: const Key('reg-next-2'),
           label: 'Lanjut ke Kontak Keluarga',
@@ -300,49 +383,54 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
   }
 
   Widget _buildStep3(JknPalette palette) {
-    final bool canProceed = _pendampingNamaCtrl.text.trim().isNotEmpty &&
-        _pendampingHpCtrl.text.trim().isNotEmpty;
+    final bool hasNama = _pendampingNamaCtrl.text.trim().isNotEmpty;
+    final bool hasHp = _pendampingHpCtrl.text.trim().isNotEmpty;
+    final bool canProceed = hasNama && hasHp;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text('Kontak Darurat & Pendamping', style: palette.titleStyle(21)),
+        Text('Kontak Darurat & Pendamping', style: palette.sectionTitleStyle),
         const SizedBox(height: 6),
         Text(
-          'Nomor ini akan diletakkan paling depan di tombol Telepon Keluarga & Darurat SOS.',
-          style: palette.mutedStyle(15),
+          'Nomor ini akan diletakkan paling depan di tombol Telepon Keluarga.',
+          style: palette.mutedStyle(16),
         ),
-        const SizedBox(height: 12),
-        AccessibleButton(
+        SizedBox(height: palette.itemSpacing + 2),
+        ElderCompactButton(
           key: const Key('reg-fill-sample-companion'),
-          label: 'Isi Contoh Kontak Keluarga',
+          label: 'Isi Contoh Kontak Keluarga (Simulasi)',
           icon: Icons.auto_fix_high_rounded,
           palette: palette,
-          variant: AccessibleButtonVariant.secondary,
+          fullWidth: true,
+          tone: ElderCompactTone.primarySoft,
           onPressed: _fillSampleCompanion,
         ),
-        const SizedBox(height: 14),
+        SizedBox(height: palette.itemSpacing + 4),
         TextField(
           key: const Key('reg-input-pendamping-nama'),
           controller: _pendampingNamaCtrl,
+          style: palette.bodyStyle(17),
           onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(
             labelText: 'Nama Keluarga / Pendamping',
             hintText: 'Contoh: Andi Wijaya',
           ),
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: palette.itemSpacing + 2),
         TextField(
           controller: _pendampingHubCtrl,
+          style: palette.bodyStyle(17),
           decoration: const InputDecoration(
             labelText: 'Hubungan Keluarga',
             hintText: 'Anak Kandung / Menantu / Cucu',
           ),
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: palette.itemSpacing + 2),
         TextField(
           key: const Key('reg-input-pendamping-hp'),
           controller: _pendampingHpCtrl,
+          style: palette.tabularNumberStyle(baseSize: 17, weight: FontWeight.w700),
           onChanged: (_) => setState(() {}),
           keyboardType: TextInputType.phone,
           decoration: const InputDecoration(
@@ -350,7 +438,15 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
             hintText: 'Contoh: 0813-2244-8899',
           ),
         ),
-        const SizedBox(height: 22),
+        SizedBox(height: palette.sectionSpacing),
+        if (!canProceed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              'Isi Nama Keluarga dan Nomor HP Aktif agar tombol Lanjut aktif.',
+              style: palette.bodyStyle(16).copyWith(color: palette.dangerRed),
+            ),
+          ),
         AccessibleButton(
           key: const Key('reg-next-3'),
           label: 'Lanjut Buat PIN 6 Angka',
@@ -364,221 +460,74 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
   }
 
   Widget _buildStep4(JknPalette palette) {
-    final List<String> digits = <String>['1', '2', '3', '4', '5', '6', '7', '8', '9'];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text('Buat PIN 6 Angka yang Mudah Diingat', style: palette.titleStyle(21)),
-        const SizedBox(height: 6),
-        Text(
-          'Misalnya tanggal lahir (contoh: 120557) agar mudah diingat.',
-          style: palette.mutedStyle(15),
-        ),
-        const SizedBox(height: 14),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: List<Widget>.generate(6, (int i) {
-            final bool filled = i < _pin.length;
-            return Container(
-              width: 42,
-              height: 50,
-              margin: const EdgeInsets.symmetric(horizontal: 4),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: filled ? palette.surfaceSoft : palette.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: filled ? palette.emerald : palette.border,
-                  width: palette.borderWidth,
-                ),
-              ),
-              child: Text(
-                filled ? _pin[i] : '•',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                  color: filled ? palette.emerald : palette.textSecondary,
-                ),
-              ),
-            );
-          }),
-        ),
-        const SizedBox(height: 16),
-        for (int row = 0; row < 3; row++) ...<Widget>[
-          Row(
-            children: <Widget>[
-              for (int col = 0; col < 3; col++) ...<Widget>[
-                if (col > 0) const SizedBox(width: 10),
-                Expanded(
-                  child: _PinButton(
-                    label: digits[row * 3 + col],
-                    palette: palette,
-                    onTap: () {
-                      if (_pin.length < 6) {
-                        setState(() => _pin += digits[row * 3 + col]);
-                      }
-                    },
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 10),
-        ],
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: palette.itemSpacing,
+          runSpacing: palette.itemSpacing,
           children: <Widget>[
-            Expanded(
-              child: _PinButton(
-                key: const Key('reg-fill-sample-pin'),
-                label: 'Demo PIN',
-                secondary: true,
-                palette: palette,
-                onTap: () => setState(() => _pin = '120557'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _PinButton(
-                label: '0',
-                palette: palette,
-                onTap: () {
-                  if (_pin.length < 6) {
-                    setState(() => _pin += '0');
-                  }
-                },
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _PinButton(
-                label: 'Hapus',
-                secondary: true,
-                palette: palette,
-                onTap: () {
-                  if (_pin.isNotEmpty) {
-                    setState(() => _pin = _pin.substring(0, _pin.length - 1));
-                  }
-                },
-              ),
+            Text('Buat PIN 6 Angka', style: palette.sectionTitleStyle),
+            ElderCompactButton(
+              key: const Key('reg-fill-sample-pin'),
+              label: 'Contoh PIN (Simulasi)',
+              icon: Icons.auto_fix_high_rounded,
+              palette: palette,
+              tone: ElderCompactTone.primarySoft,
+              onPressed: () {
+                widget.controller.feedback();
+                setState(() => _pin = '120557');
+              },
             ),
           ],
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 6),
+        Text(
+          'Misalnya tanggal lahir (contoh: 120557) agar mudah diingat.',
+          style: palette.mutedStyle(16),
+        ),
+        SizedBox(height: palette.itemSpacing + 4),
+        ElderPinPad(
+          pin: _pin,
+          palette: palette,
+          initialObscured: false,
+          allowVisibilityToggle: true,
+          toggleButtonKey: const Key('reg-pin-visibility-toggle'),
+          onDigit: (String d) {
+            if (_pin.length >= 6) return;
+            widget.controller.feedback();
+            setState(() => _pin += d);
+          },
+          onBackspace: () {
+            if (_pin.isEmpty) return;
+            widget.controller.feedback();
+            setState(() => _pin = _pin.substring(0, _pin.length - 1));
+          },
+          onClear: () {
+            widget.controller.feedback();
+            setState(() => _pin = '');
+          },
+        ),
+        SizedBox(height: palette.sectionSpacing),
+        if (_pin.length < 6)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              'Masukkan ${6 - _pin.length} angka PIN lagi untuk mengaktifkan akun.',
+              style: palette.bodyStyle(16).copyWith(color: palette.dangerRed),
+            ),
+          ),
         AccessibleButton(
           key: const Key('reg-submit-finish'),
-          label: 'SELESAI & AKTIFKAN AKUN',
+          label: 'Selesai & Aktifkan Akun',
           icon: Icons.check_circle_rounded,
           palette: palette,
           variant: AccessibleButtonVariant.emerald,
           onPressed: _pin.length == 6 ? _submitFinal : null,
         ),
       ],
-    );
-  }
-}
-
-class _HelperChoiceCard extends StatelessWidget {
-  const _HelperChoiceCard({
-    super.key,
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.selected,
-    required this.palette,
-    required this.onTap,
-  });
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final bool selected;
-  final JknPalette palette;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? const Color(0xFFECFDF5) : palette.surface,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: selected ? palette.emerald : palette.border,
-              width: selected ? 2.5 : palette.borderWidth,
-            ),
-          ),
-          child: Row(
-            children: <Widget>[
-              Icon(
-                icon,
-                size: 30,
-                color: selected ? palette.emerald : palette.primaryBlue,
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(title, style: palette.titleStyle(16)),
-                    const SizedBox(height: 2),
-                    Text(subtitle, style: palette.mutedStyle(14)),
-                  ],
-                ),
-              ),
-              if (selected)
-                Icon(Icons.check_circle_rounded, color: palette.emerald, size: 26),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PinButton extends StatelessWidget {
-  const _PinButton({
-    super.key,
-    required this.label,
-    required this.palette,
-    required this.onTap,
-    this.secondary = false,
-  });
-
-  final String label;
-  final JknPalette palette;
-  final VoidCallback onTap;
-  final bool secondary;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: secondary ? palette.surfaceSoft : palette.surface,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 58),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: palette.border, width: palette.borderWidth),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: secondary ? 15 : 22,
-              fontWeight: FontWeight.w800,
-              color: palette.textPrimary,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

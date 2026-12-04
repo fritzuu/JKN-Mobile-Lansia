@@ -6,13 +6,13 @@ import '../state/jkn_controller.dart';
 import '../theme/jkn_theme.dart';
 import '../widgets/accessible_button.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/elder_choice_card.dart';
+import '../widgets/elder_section_card.dart';
+import '../widgets/elder_segmented_tabs.dart';
 import '../widgets/status_badge.dart';
 
-/// 3-in-1 Safety & Elderly Support Center matching Web HelpSosScreen 1:1:
-/// - 3 Pill Tabs (`Darurat SOS | Cek Sehat | Panduan`, solid `#0A56B3` active)
-/// - Darurat SOS: Header card -> `Kontak Darurat Anda` CRUD (UTAMA green border + 3-col controls) -> Amber `165` -> Red `119`
-/// - Cek Sehat: Single white card with 4 yes/no screening questions matching exact Web clinical prompts
-/// - Panduan: Expandable FAQ accordion list with `Bacakan Jawaban` button.
+/// 3-in-1 Safety & Elderly Support Center (Darurat SOS, Cek Sehat, Panduan)
+/// using unified tokens, strict 4-question screening validation, and anti-glare surfaces.
 class HelpSosScreen extends StatefulWidget {
   const HelpSosScreen({
     super.key,
@@ -39,13 +39,17 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
   final TextEditingController _phoneCtrl = TextEditingController();
   bool _markPrimary = false;
 
-  // Health screening 4 questions matching Web exact text
   final List<bool?> _answers = <bool?>[null, null, null, null];
   bool _showScreeningForm = true;
 
   String? _openFaqId;
 
-  static const List<String> _relationChips = <String>['Anak', 'Pasangan', 'Dokter', 'Tetangga'];
+  static const List<String> _relationChips = <String>[
+    'Anak',
+    'Pasangan',
+    'Dokter',
+    'Tetangga',
+  ];
 
   static const List<String> _screeningQuestions = <String>[
     'Apakah 1 bulan terakhir tekanan darah Anda sering tinggi (≥ 140/90)?',
@@ -75,6 +79,18 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
     super.dispose();
+  }
+
+  void _selectSubTab(int next) {
+    setState(() => _subTab = next);
+    if (widget.controller.prefs.autoVoice) {
+      final String label = switch (next) {
+        0 => 'Bagian Telepon Keluarga dan Darurat.',
+        1 => 'Bagian Cek Sehat Mandiri 4 pertanyaan.',
+        _ => 'Bagian Panduan penggunaan aplikasi.',
+      };
+      widget.controller.speak(label);
+    }
   }
 
   void _openAddContact() {
@@ -122,6 +138,9 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
   }
 
   Future<void> _submitScreening() async {
+    if (_answers.any((bool? a) => a == null)) {
+      return;
+    }
     final int yesCount = _answers.where((bool? v) => v == true).length;
     final ScreeningRisk risk;
     final String summary;
@@ -144,7 +163,7 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
 
     await widget.controller.saveScreeningResult(
       ScreeningResult(
-        tanggalLabel: '4 Desember 2026',
+        tanggalLabel: formatIndonesianDate(DateTime.now()),
         kategori: risk,
         ringkasan: summary,
         saran: advice,
@@ -162,138 +181,70 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
       children: <Widget>[
-        // Web 3-Pill Category Selector (#0A56B3 active / #FFFFFF inactive)
-        if (palette.isJumbo)
-          Column(
-            children: <Widget>[
-              _SosTabPill(
-                key: const Key('sos-tab-darurat'),
-                label: 'Darurat SOS',
-                selected: _subTab == 0,
-                palette: palette,
-                onTap: () => setState(() => _subTab = 0),
-              ),
-              const SizedBox(height: 6),
-              _SosTabPill(
-                key: const Key('sos-tab-skrining'),
-                label: 'Cek Sehat',
-                selected: _subTab == 1,
-                palette: palette,
-                onTap: () => setState(() => _subTab = 1),
-              ),
-              const SizedBox(height: 6),
-              _SosTabPill(
-                key: const Key('sos-tab-panduan'),
-                label: 'Panduan',
-                selected: _subTab == 2,
-                palette: palette,
-                onTap: () => setState(() => _subTab = 2),
-              ),
-            ],
-          )
-        else
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: _SosTabPill(
-                  key: const Key('sos-tab-darurat'),
-                  label: 'Darurat SOS',
-                  selected: _subTab == 0,
-                  palette: palette,
-                  onTap: () => setState(() => _subTab = 0),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _SosTabPill(
-                  key: const Key('sos-tab-skrining'),
-                  label: 'Cek Sehat',
-                  selected: _subTab == 1,
-                  palette: palette,
-                  onTap: () => setState(() => _subTab = 1),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _SosTabPill(
-                  key: const Key('sos-tab-panduan'),
-                  label: 'Panduan',
-                  selected: _subTab == 2,
-                  palette: palette,
-                  onTap: () => setState(() => _subTab = 2),
-                ),
-              ),
-            ],
-          ),
-        const SizedBox(height: 14),
-
-        if (_subTab == 0) _buildEmergencyTab(context, palette),
+        ElderSegmentedTabs<int>(
+          selectedValue: _subTab,
+          palette: palette,
+          onChanged: _selectSubTab,
+          items: const <ElderSegmentedTabItem<int>>[
+            ElderSegmentedTabItem<int>(
+              key: Key('sos-tab-darurat'),
+              value: 0,
+              label: 'Darurat SOS',
+            ),
+            ElderSegmentedTabItem<int>(
+              key: Key('sos-tab-skrining'),
+              value: 1,
+              label: 'Cek Sehat',
+            ),
+            ElderSegmentedTabItem<int>(
+              key: Key('sos-tab-panduan'),
+              value: 2,
+              label: 'Panduan',
+            ),
+          ],
+        ),
+        SizedBox(height: palette.sectionSpacing),
+        if (_subTab == 0) _buildDaruratTab(context, palette),
         if (_subTab == 1) _buildScreeningTab(palette),
         if (_subTab == 2) _buildFaqTab(palette),
       ],
     );
   }
 
-  Widget _buildEmergencyTab(BuildContext context, JknPalette palette) {
+  Widget _buildDaruratTab(BuildContext context, JknPalette palette) {
     final List<EmergencyContact> contacts = widget.controller.account.emergencyContacts;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        // Contacts Header Row + Tambah Kontak Pill matching Web
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: palette.itemSpacing,
+          runSpacing: palette.itemSpacing,
           children: <Widget>[
-            Expanded(
-              child: Text(
-                'Kontak Darurat Anda (${contacts.length})',
-                style: palette.titleStyle(18),
-              ),
+            Text(
+              'Kontak Darurat Anda (${contacts.length})',
+              style: palette.sectionTitleStyle,
             ),
             if (!_showContactForm)
-              Material(
+              ElderCompactButton(
                 key: const Key('sos-add-contact-button'),
-                color: const Color(0xFFEFF6FF),
-                borderRadius: BorderRadius.circular(14),
-                child: InkWell(
-                  onTap: _openAddContact,
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFF0A56B3), width: 2),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(Icons.add_rounded, size: 18, color: Color(0xFF0A56B3)),
-                        SizedBox(width: 4),
-                        Text(
-                          'Tambah Kontak',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF0A56B3),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                label: 'Tambah Kontak',
+                icon: Icons.add_rounded,
+                palette: palette,
+                tone: ElderCompactTone.primarySoft,
+                onPressed: _openAddContact,
               ),
           ],
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: palette.itemSpacing + 2),
 
         if (_showContactForm) ...<Widget>[
-          Container(
-            padding: const EdgeInsets.all(16),
-            margin: const EdgeInsets.only(bottom: 14),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: const Color(0xFF0A56B3), width: 2),
-            ),
+          ElderSectionCard(
+            palette: palette,
+            borderColor: palette.primaryBlue,
+            borderWidth: palette.activeBorderWidth,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -301,91 +252,103 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
                   _editingContact == null
                       ? 'Tambah Kontak Darurat Baru'
                       : 'Ubah Kontak Darurat',
-                  style: palette.titleStyle(18),
+                  style: palette.sectionTitleStyle,
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: palette.itemSpacing + 2),
                 TextField(
                   key: const Key('contact-name-input'),
                   controller: _nameCtrl,
+                  style: palette.bodyStyle(17),
+                  onChanged: (_) => setState(() {}),
                   decoration: const InputDecoration(
                     labelText: 'Nama Kontak',
                     hintText: 'Contoh: Pak Joko / Mbak Rina',
                   ),
                 ),
-                const SizedBox(height: 12),
-                Text('Hubungan', style: palette.titleStyle(15)),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _relationChips.map((String rel) {
-                    final bool active = _relation == rel;
-                    return ChoiceChip(
-                      label: Text(rel),
-                      selected: active,
-                      selectedColor: const Color(0xFF0A56B3),
-                      labelStyle: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: active ? Colors.white : const Color(0xFF0F172A),
-                      ),
-                      onSelected: (_) => setState(() => _relation = rel),
-                    );
-                  }).toList(),
+                SizedBox(height: palette.itemSpacing + 2),
+                Text('Hubungan', style: palette.bodyStyle(16).copyWith(fontWeight: FontWeight.w800)),
+                SizedBox(height: palette.itemSpacing),
+                ElderSegmentedTabs<String>(
+                  selectedValue: _relation,
+                  palette: palette,
+                  onChanged: (String rel) => setState(() => _relation = rel),
+                  items: _relationChips
+                      .map(
+                        (String rel) => ElderSegmentedTabItem<String>(
+                          value: rel,
+                          label: rel,
+                        ),
+                      )
+                      .toList(),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: palette.itemSpacing + 2),
                 TextField(
                   key: const Key('contact-phone-input'),
                   controller: _phoneCtrl,
+                  style: palette.tabularNumberStyle(baseSize: 17, weight: FontWeight.w700),
+                  onChanged: (_) => setState(() {}),
                   keyboardType: TextInputType.phone,
                   decoration: const InputDecoration(
                     labelText: 'Nomor HP / WA',
                     hintText: 'Contoh: 0812-3344-5566',
                   ),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: palette.itemSpacing + 2),
                 Row(
                   children: <Widget>[
                     Expanded(
                       child: Text(
                         'Jadikan Kontak Utama (Paling Atas)',
-                        style: palette.bodyStyle(15),
+                        style: palette.bodyStyle(16),
                       ),
                     ),
                     Switch(
                       value: _markPrimary,
                       onChanged: (bool val) => setState(() => _markPrimary = val),
-                      activeThumbColor: const Color(0xFF0A56B3),
+                      activeThumbColor: palette.primaryBlue,
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: palette.itemSpacing + 2),
+                if (_nameCtrl.text.trim().isEmpty || _phoneCtrl.text.trim().isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      'Isi Nama Kontak dan Nomor HP agar dapat disimpan.',
+                      style: palette.bodyStyle(16).copyWith(color: palette.dangerRed),
+                    ),
+                  ),
                 AccessibleButton(
                   key: const Key('contact-save-button'),
                   label: 'Simpan Kontak Darurat',
+                  icon: Icons.check_circle_rounded,
                   palette: palette,
                   variant: AccessibleButtonVariant.primary,
-                  onPressed: () async {
-                    if (_editingContact == null) {
-                      await widget.controller.addEmergencyContact(
-                        nama: _nameCtrl.text,
-                        hubungan: _relation,
-                        nomorHp: _phoneCtrl.text,
-                        utama: _markPrimary,
-                      );
-                    } else {
-                      await widget.controller.updateEmergencyContact(
-                        _editingContact!.copyWith(
-                          nama: _nameCtrl.text.trim(),
-                          hubungan: _relation,
-                          nomorHp: _phoneCtrl.text.trim(),
-                          utama: _markPrimary,
-                        ),
-                      );
-                    }
-                    if (mounted) setState(() => _showContactForm = false);
-                  },
+                  onPressed: (_nameCtrl.text.trim().isNotEmpty &&
+                          _phoneCtrl.text.trim().isNotEmpty)
+                      ? () async {
+                          if (_editingContact == null) {
+                            await widget.controller.addEmergencyContact(
+                              nama: _nameCtrl.text,
+                              hubungan: _relation,
+                              nomorHp: _phoneCtrl.text,
+                              utama: _markPrimary,
+                            );
+                          } else {
+                            await widget.controller.updateEmergencyContact(
+                              _editingContact!.copyWith(
+                                nama: _nameCtrl.text.trim(),
+                                hubungan: _relation,
+                                nomorHp: _phoneCtrl.text.trim(),
+                                utama: _markPrimary,
+                              ),
+                            );
+                          }
+                          if (mounted) setState(() => _showContactForm = false);
+                        }
+                      : null,
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: palette.itemSpacing),
                 AccessibleButton(
                   label: 'Batal',
                   palette: palette,
@@ -395,135 +358,112 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
               ],
             ),
           ),
+          SizedBox(height: palette.sectionSpacing),
         ],
 
-        for (final EmergencyContact contact in contacts) ...<Widget>[
-          Container(
-            padding: const EdgeInsets.all(16),
-            margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: contact.utama ? const Color(0xFF03543F) : palette.border,
-                width: 2,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+        for (int i = 0; i < contacts.length; i++) ...<Widget>[
+          Builder(
+            builder: (BuildContext context) {
+              final EmergencyContact contact = contacts[i];
+              return ElderSectionCard(
+                palette: palette,
+                borderColor: contact.utama ? palette.emerald : palette.border,
+                borderWidth:
+                    contact.utama ? palette.activeBorderWidth : palette.borderWidth,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    Text(
-                      '${contact.nama} (${contact.hubungan})',
-                      style: palette.titleStyle(18),
-                    ),
-                    if (contact.utama)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFECFDF5),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFF03543F)),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        Text(
+                          '${contact.nama} (${contact.hubungan})',
+                          style: palette.cardTitleStyle,
                         ),
-                        child: const Text(
-                          'UTAMA',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w900,
-                            color: Color(0xFF03543F),
+                        if (contact.utama)
+                          StatusBadge(
+                            label: 'Kontak Utama',
+                            palette: palette,
+                            tone: StatusTone.success,
                           ),
-                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      contact.nomorHp,
+                      style: palette.tabularNumberStyle(
+                        baseSize: 17,
+                        weight: FontWeight.w700,
                       ),
+                    ),
+                    SizedBox(height: palette.itemSpacing + 2),
+                    AccessibleButton(
+                      key: Key('call-contact-${contact.id}'),
+                      label: 'Telepon ${contact.nama}',
+                      icon: Icons.call_rounded,
+                      palette: palette,
+                      variant: contact.utama
+                          ? AccessibleButtonVariant.primary
+                          : AccessibleButtonVariant.amber,
+                      onPressed: () =>
+                          _confirmAndDial(context, palette, contact.nama, contact.nomorHp),
+                    ),
+                    SizedBox(height: palette.itemSpacing),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        if (!contact.utama) ...<Widget>[
+                          ElderCompactButton(
+                            label: 'Jadikan Kontak Utama',
+                            icon: Icons.star_outline_rounded,
+                            palette: palette,
+                            fullWidth: true,
+                            tone: ElderCompactTone.primarySoft,
+                            onPressed: () =>
+                                widget.controller.setPrimaryContact(contact.id),
+                          ),
+                          SizedBox(height: palette.itemSpacing),
+                        ],
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: ElderCompactButton(
+                                key: Key('edit-contact-${contact.id}'),
+                                label: 'Ubah',
+                                icon: Icons.edit_rounded,
+                                palette: palette,
+                                fullWidth: true,
+                                tone: ElderCompactTone.neutral,
+                                onPressed: () => _openEditContact(contact),
+                              ),
+                            ),
+                            SizedBox(width: palette.itemSpacing),
+                            Expanded(
+                              child: ElderCompactButton(
+                                key: Key('delete-contact-${contact.id}'),
+                                label: 'Hapus',
+                                icon: Icons.delete_outline_rounded,
+                                palette: palette,
+                                fullWidth: true,
+                                tone: ElderCompactTone.dangerSoft,
+                                onPressed: () =>
+                                    _deleteWithConfirm(context, palette, contact),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  contact.nomorHp,
-                  style: palette.bodyStyle(16).copyWith(fontFamily: 'monospace'),
-                ),
-                const SizedBox(height: 12),
-                AccessibleButton(
-                  key: Key('call-contact-${contact.id}'),
-                  label: 'Telepon ${contact.nama}',
-                  icon: Icons.call_rounded,
-                  palette: palette,
-                  variant: contact.utama
-                      ? AccessibleButtonVariant.primary
-                      : AccessibleButtonVariant.amber,
-                  onPressed: () =>
-                      _confirmAndDial(context, palette, contact.nama, contact.nomorHp),
-                ),
-                const SizedBox(height: 10),
-                if (palette.isJumbo)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      _ContactActionChip(
-                        label: contact.utama ? 'Prioritas #1' : 'Jadikan Utama',
-                        color: const Color(0xFF0A56B3),
-                        onTap: contact.utama
-                            ? null
-                            : () => widget.controller.setPrimaryContact(contact.id),
-                      ),
-                      const SizedBox(height: 6),
-                      _ContactActionChip(
-                        key: Key('edit-contact-${contact.id}'),
-                        label: 'Ubah',
-                        color: const Color(0xFF0F172A),
-                        onTap: () => _openEditContact(contact),
-                      ),
-                      const SizedBox(height: 6),
-                      _ContactActionChip(
-                        key: Key('delete-contact-${contact.id}'),
-                        label: 'Hapus',
-                        color: const Color(0xFF991B1B),
-                        onTap: () => _deleteWithConfirm(context, palette, contact),
-                      ),
-                    ],
-                  )
-                else
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: _ContactActionChip(
-                          label: contact.utama ? 'Prioritas #1' : 'Jadikan Utama',
-                          color: const Color(0xFF0A56B3),
-                          onTap: contact.utama
-                              ? null
-                              : () => widget.controller.setPrimaryContact(contact.id),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _ContactActionChip(
-                          key: Key('edit-contact-${contact.id}'),
-                          label: 'Ubah',
-                          color: const Color(0xFF0F172A),
-                          onTap: () => _openEditContact(contact),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _ContactActionChip(
-                          key: Key('delete-contact-${contact.id}'),
-                          label: 'Hapus',
-                          color: const Color(0xFF991B1B),
-                          onTap: () => _deleteWithConfirm(context, palette, contact),
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
+              );
+            },
           ),
+          SizedBox(height: palette.itemSpacing + 2),
         ],
-        const SizedBox(height: 4),
 
-        // Official BPJS 165 & Ambulans 119 at Bottom matching Web
         AccessibleButton(
           key: const Key('sos-call-165-button'),
           label: 'Hubungi BPJS Resmi (165)',
@@ -533,10 +473,10 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
           onPressed: () =>
               _confirmAndDial(context, palette, 'BPJS Care Center 165', '165'),
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: palette.itemSpacing),
         AccessibleButton(
           key: const Key('sos-call-119-button'),
-          label: 'DARURAT MEDIS / IGD (119)',
+          label: 'Darurat Medis / IGD (119)',
           icon: Icons.emergency_rounded,
           palette: palette,
           variant: AccessibleButtonVariant.danger,
@@ -560,7 +500,8 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
       context: context,
       palette: palette,
       title: 'Hapus Kontak Darurat?',
-      message: 'Anda akan menghapus ${contact.nama} (${contact.hubungan}) dari daftar kontak darurat.',
+      message:
+          'Anda akan menghapus ${contact.nama} (${contact.hubungan}) dari daftar kontak darurat.',
       confirmLabel: 'Ya, Hapus Kontak',
       cancelLabel: 'Batal, Simpan Kontak',
       isDanger: true,
@@ -572,43 +513,39 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
 
   Widget _buildScreeningTab(JknPalette palette) {
     final ScreeningResult? result = widget.controller.account.lastScreening;
+    final int remainingCount = _answers.where((bool? a) => a == null).length;
+    final bool allAnswered = remainingCount == 0;
 
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: palette.border, width: 2),
-      ),
+    return ElderSectionCard(
+      palette: palette,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(Icons.monitor_heart_rounded, color: Color(0xFF0A56B3)),
-              const SizedBox(width: 8),
+              Icon(Icons.monitor_heart_rounded, color: palette.primaryBlue, size: 28),
+              const SizedBox(width: 10),
               Expanded(
-                child: Text('Cek Kesehatan Mandiri Lansia', style: palette.titleStyle(19)),
+                child: Text('Cek Kesehatan Mandiri Lansia', style: palette.sectionTitleStyle),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: palette.itemSpacing + 2),
 
           if (result != null && !_showScreeningForm) ...<Widget>[
             Container(
               key: const Key('screening-result-card'),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: palette.border),
+                color: palette.surfaceSoft,
+                borderRadius: BorderRadius.circular(palette.controlRadius),
+                border: Border.all(color: palette.border, width: palette.borderWidth),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   StatusBadge(
-                    label:
-                        'HASIL SKRINING: ${screeningRiskLabel(result.kategori).toUpperCase()}',
+                    label: 'Hasil Skrining: ${screeningRiskLabel(result.kategori)}',
                     palette: palette,
                     tone: switch (result.kategori) {
                       ScreeningRisk.rendah => StatusTone.success,
@@ -616,16 +553,16 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
                       ScreeningRisk.tinggi => StatusTone.danger,
                     },
                   ),
-                  const SizedBox(height: 10),
-                  Text(result.ringkasan, style: palette.titleStyle(17)),
+                  SizedBox(height: palette.itemSpacing),
+                  Text(result.ringkasan, style: palette.cardTitleStyle),
                   const SizedBox(height: 4),
-                  Text(result.saran, style: palette.bodyStyle(15)),
+                  Text(result.saran, style: palette.bodyStyle(16)),
                   const SizedBox(height: 6),
-                  Text('Diisi pada: ${result.tanggalLabel}', style: palette.mutedStyle(13.5)),
+                  Text('Diisi pada: ${result.tanggalLabel}', style: palette.mutedStyle(16)),
                 ],
               ),
             ),
-            const SizedBox(height: 14),
+            SizedBox(height: palette.itemSpacing + 4),
             AccessibleButton(
               label: 'Isi Ulang Cek Kesehatan',
               palette: palette,
@@ -634,63 +571,63 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
             ),
           ] else ...<Widget>[
             Text(
-              'Jawab 4 pertanyaan singkat di bawah ini (pengganti menu Skrining):',
-              style: palette.mutedStyle(14.5),
+              'Jawab 4 pertanyaan singkat di bawah ini:',
+              style: palette.mutedStyle(16),
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: palette.itemSpacing + 2),
             for (int i = 0; i < _screeningQuestions.length; i++) ...<Widget>[
               Container(
                 padding: const EdgeInsets.all(14),
-                margin: const EdgeInsets.only(bottom: 10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: palette.border, width: 2),
+                  color: palette.surfaceSoft,
+                  borderRadius: BorderRadius.circular(palette.controlRadius),
+                  border: Border.all(
+                    color: _answers[i] == null ? palette.border : palette.primaryBlue,
+                    width: palette.borderWidth,
+                  ),
                 ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     Text('${i + 1}. ${_screeningQuestions[i]}', style: palette.bodyStyle(16)),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: _AnswerChip(
-                            key: Key('screening-q$i-yes'),
-                            label: 'Ya',
-                            selected: _answers[i] == true,
-                            activeColor: const Color(0xFF0A56B3),
-                            palette: palette,
-                            onTap: () => setState(() => _answers[i] = true),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _AnswerChip(
-                            key: Key('screening-q$i-no'),
-                            label: 'Tidak',
-                            selected: _answers[i] == false,
-                            activeColor: const Color(0xFF03543F),
-                            palette: palette,
-                            onTap: () => setState(() => _answers[i] = false),
-                          ),
-                        ),
-                      ],
+                    SizedBox(height: palette.itemSpacing),
+                    ElderChoiceCard(
+                      key: Key('screening-q$i-yes'),
+                      title: 'Ya',
+                      selected: _answers[i] == true,
+                      palette: palette,
+                      onTap: () => setState(() => _answers[i] = true),
+                    ),
+                    SizedBox(height: palette.itemSpacing),
+                    ElderChoiceCard(
+                      key: Key('screening-q$i-no'),
+                      title: 'Tidak',
+                      selected: _answers[i] == false,
+                      palette: palette,
+                      onTap: () => setState(() => _answers[i] = false),
                     ),
                   ],
                 ),
               ),
+              SizedBox(height: palette.itemSpacing + 2),
             ],
-            const SizedBox(height: 6),
+            if (!allAnswered)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(
+                  'Masih ada $remainingCount pertanyaan belum dipilih (Ya atau Tidak).',
+                  style: palette.bodyStyle(16).copyWith(color: palette.dangerRed),
+                ),
+              ),
             AccessibleButton(
               key: const Key('screening-submit-button'),
-              label: _answers.every((bool? a) => a != null)
+              label: allAnswered
                   ? 'Lihat Hasil Skrining'
                   : 'Jawab Semua 4 Pertanyaan Dulu',
               icon: Icons.check_circle_rounded,
               palette: palette,
               variant: AccessibleButtonVariant.primary,
-              onPressed: _submitScreening,
+              onPressed: allAnswered ? _submitScreening : null,
             ),
           ],
         ],
@@ -702,16 +639,20 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        for (final FaqItem item in simpleFaqs) ...<Widget>[
+        for (int i = 0; i < simpleFaqs.length; i++) ...<Widget>[
           Builder(
             builder: (_) {
+              final FaqItem item = simpleFaqs[i];
               final bool isOpen = _openFaqId == item.id;
+              final BorderRadius radius = BorderRadius.circular(palette.cardRadius);
               return Container(
-                margin: const EdgeInsets.only(bottom: 10),
                 decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: palette.border),
+                  color: palette.surface,
+                  borderRadius: radius,
+                  border: Border.all(
+                    color: isOpen ? palette.primaryBlue : palette.border,
+                    width: isOpen ? palette.activeBorderWidth : palette.borderWidth,
+                  ),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: Column(
@@ -720,17 +661,18 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
                     InkWell(
                       onTap: () => setState(() => _openFaqId = isOpen ? null : item.id),
                       child: Padding(
-                        padding: const EdgeInsets.all(16),
+                        padding: palette.cardPadding,
                         child: Row(
                           children: <Widget>[
                             Expanded(
-                              child: Text(item.pertanyaan, style: palette.titleStyle(16)),
+                              child: Text(item.pertanyaan, style: palette.cardTitleStyle),
                             ),
+                            const SizedBox(width: 8),
                             Icon(
                               isOpen
                                   ? Icons.keyboard_arrow_up_rounded
                                   : Icons.keyboard_arrow_down_rounded,
-                              color: const Color(0xFF0A56B3),
+                              color: palette.primaryBlue,
                               size: 28,
                             ),
                           ],
@@ -739,26 +681,35 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
                     ),
                     if (isOpen)
                       Container(
-                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-                        decoration: const BoxDecoration(
-                          border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            top: BorderSide(color: palette.border, width: palette.borderWidth),
+                          ),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            Text(item.jawaban, style: palette.mutedStyle(15)),
-                            const SizedBox(height: 10),
-                            OutlinedButton.icon(
-                              onPressed: () => widget.controller.speak(
-                                '${item.pertanyaan}. ${item.jawaban}',
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                backgroundColor: const Color(0xFFEFF6FF),
-                                foregroundColor: const Color(0xFF0A56B3),
-                                side: const BorderSide(color: Color(0xFF0A56B3)),
-                              ),
-                              icon: const Icon(Icons.volume_up_rounded),
-                              label: const Text('Bacakan Jawaban'),
+                            Text(item.jawaban, style: palette.bodyStyle(16)),
+                            SizedBox(height: palette.itemSpacing + 2),
+                            ElderCompactButton(
+                              label: widget.controller.isSpeaking
+                                  ? 'Hentikan Suara'
+                                  : 'Bacakan Jawaban',
+                              icon: widget.controller.isSpeaking
+                                  ? Icons.stop_circle_rounded
+                                  : Icons.volume_up_rounded,
+                              palette: palette,
+                              tone: widget.controller.isSpeaking
+                                  ? ElderCompactTone.amberSoft
+                                  : ElderCompactTone.primarySoft,
+                              onPressed: () {
+                                if (widget.controller.isSpeaking) {
+                                  widget.controller.stopVoice();
+                                } else {
+                                  widget.controller.speak('${item.pertanyaan}. ${item.jawaban}');
+                                }
+                              },
                             ),
                           ],
                         ),
@@ -768,151 +719,9 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
               );
             },
           ),
+          if (i < simpleFaqs.length - 1) SizedBox(height: palette.itemSpacing + 2),
         ],
       ],
-    );
-  }
-}
-
-class _ContactActionChip extends StatelessWidget {
-  const _ContactActionChip({
-    super.key,
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-
-  final String label;
-  final Color color;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: onTap == null ? const Color(0xFFF8FAFC) : Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 50),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: onTap == null ? const Color(0xFFE2E8F0) : color,
-              width: onTap == null ? 1.2 : 2,
-            ),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w800,
-              color: onTap == null ? const Color(0xFF334155) : color,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SosTabPill extends StatelessWidget {
-  const _SosTabPill({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.palette,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final JknPalette palette;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? const Color(0xFF0A56B3) : Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          width: double.infinity,
-          constraints: const BoxConstraints(minHeight: 54),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: selected ? const Color(0xFF08428A) : palette.border,
-              width: 2,
-            ),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 14.5 * palette.fontScaleFactor.clamp(1.0, 1.15),
-              fontWeight: FontWeight.w800,
-              color: selected ? Colors.white : const Color(0xFF0F172A),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AnswerChip extends StatelessWidget {
-  const _AnswerChip({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.activeColor,
-    required this.palette,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final Color activeColor;
-  final JknPalette palette;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? activeColor : Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 50),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: selected ? activeColor : palette.border,
-              width: 2,
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: selected ? Colors.white : const Color(0xFF0F172A),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

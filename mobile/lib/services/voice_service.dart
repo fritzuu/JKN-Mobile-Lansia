@@ -6,27 +6,49 @@ class VoiceService {
 
   final bool enabledPlatformCalls;
   FlutterTts? _tts;
+  bool _handlersRegistered = false;
+  bool _isSpeaking = false;
   String? lastSpokenText;
+  ValueChanged<bool>? onSpeakingChanged;
+
+  bool get isSpeaking => _isSpeaking;
+
+  void _setSpeaking(bool value) {
+    if (_isSpeaking == value) return;
+    _isSpeaking = value;
+    onSpeakingChanged?.call(value);
+  }
+
+  void _ensureHandlers(FlutterTts tts) {
+    if (_handlersRegistered) return;
+    _handlersRegistered = true;
+    tts.setCompletionHandler(() => _setSpeaking(false));
+    tts.setCancelHandler(() => _setSpeaking(false));
+    tts.setErrorHandler((_) => _setSpeaking(false));
+  }
 
   Future<void> speak(String text) async {
-    final trimmed = text.trim();
+    final String trimmed = text.trim();
     if (trimmed.isEmpty) return;
     lastSpokenText = trimmed;
+    _setSpeaking(true);
     if (!enabledPlatformCalls) return;
     try {
       _tts ??= FlutterTts();
+      _ensureHandlers(_tts!);
       await _tts!.stop();
       await _tts!.setLanguage('id-ID');
       await _tts!.setSpeechRate(0.45);
       await _tts!.speak(trimmed);
     } on MissingPluginException {
-      // Gracefully skip on platforms or unit tests without native TTS channel.
+      _setSpeaking(false);
     } catch (_) {
-      // Ignore platform TTS engine errors safely.
+      _setSpeaking(false);
     }
   }
 
   Future<void> stop() async {
+    _setSpeaking(false);
     if (!enabledPlatformCalls || _tts == null) return;
     try {
       await _tts!.stop();

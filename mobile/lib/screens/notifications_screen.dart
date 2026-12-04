@@ -4,12 +4,12 @@ import '../models/jkn_models.dart';
 import '../state/jkn_controller.dart';
 import '../theme/jkn_theme.dart';
 import '../widgets/accessible_button.dart';
+import '../widgets/elder_nav_row.dart';
+import '../widgets/elder_section_card.dart';
+import '../widgets/status_badge.dart';
 
-/// Daily Reminders & Notifications Tab matching Web NotificationsScreen 1:1:
-/// - Top white summary card ("Pengingat & Kabar Layanan" + outlined "Bacakan Pengingat Hari Ini")
-/// - Active ticket green banner ("ANTREAN AKTIF • ...")
-/// - "Pengingat Minum Obat" + "Kelola Semua" + amber `#FFFBEB` medication cards
-/// - Bottom shortcut row ("Cek Kesehatan Mandiri Lansia").
+/// Daily Reminders & Notifications Tab using unified tokens, [ElderSectionCard],
+/// [ElderCompactButton], [ElderNavRow], and [StatusBadge].
 class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({
     super.key,
@@ -26,126 +26,111 @@ class NotificationsScreen extends StatelessWidget {
     final List<MedicationItem> pendingMeds = controller.account.medications
         .where((MedicationItem m) => !m.sudahDiminum)
         .toList();
+    final List<MedicationItem> dueNow = controller.dueMedicationsNow();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
       children: <Widget>[
-        // Top Summary Card
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: palette.border, width: palette.borderWidth),
-          ),
+        ElderSectionCard(
+          palette: palette,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Row(
                 children: <Widget>[
                   Container(
-                    width: 48,
-                    height: 48,
+                    width: palette.iconBoxSize,
+                    height: palette.iconBoxSize,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(14),
+                      color: palette.surfaceSoft,
+                      borderRadius: BorderRadius.circular(palette.iconBoxRadius),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.notifications_active_rounded,
-                      color: Color(0xFF0A56B3),
+                      color: palette.primaryBlue,
+                      size: 26,
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text('Pengingat Hari Ini', style: palette.titleStyle(19)),
+                    child: Text('Pengingat Hari Ini', style: palette.sectionTitleStyle),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              Material(
-                key: const Key('notif-speak-all-button'),
-                color: const Color(0xFFEFF6FF),
-                borderRadius: BorderRadius.circular(16),
-                child: InkWell(
-                  onTap: () {
-                    final String ticketSpeech = ticket == null
-                        ? ''
-                        : 'Anda punya tiket aktif nomor ${ticket.nomorAntrean} di ${ticket.namaFasilitas}, perkiraan pukul ${ticket.perkiraanDipanggil}. ';
-                    final String medSpeech = pendingMeds.isEmpty
-                        ? 'Semua obat rutin hari ini sudah diminum.'
-                        : 'Ada ${pendingMeds.length} obat yang belum diminum hari ini, yaitu ${pendingMeds.map((MedicationItem m) => m.namaObat).join(", ")}.';
-                    controller.speak('$ticketSpeech$medSpeech');
-                  },
-                  borderRadius: BorderRadius.circular(16),
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 52),
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFF0A56B3), width: 2),
-                    ),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        Icon(Icons.volume_up_rounded, color: Color(0xFF0A56B3)),
-                        SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            'Bacakan Pengingat Hari Ini',
-                            style: TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF0A56B3),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+              if (dueNow.isNotEmpty) ...<Widget>[
+                SizedBox(height: palette.itemSpacing),
+                StatusBadge(
+                  label: '${dueNow.length} obat masuk jadwal minum saat ini',
+                  palette: palette,
+                  tone: StatusTone.warning,
+                  icon: Icons.alarm_on_rounded,
                 ),
+              ],
+              SizedBox(height: palette.itemSpacing + 2),
+              ElderCompactButton(
+                key: const Key('notif-speak-all-button'),
+                label: controller.isSpeaking
+                    ? 'Hentikan Suara Pengingat'
+                    : 'Bacakan Pengingat Hari Ini',
+                icon: controller.isSpeaking
+                    ? Icons.stop_circle_rounded
+                    : Icons.volume_up_rounded,
+                palette: palette,
+                fullWidth: true,
+                tone: controller.isSpeaking
+                    ? ElderCompactTone.amberSoft
+                    : ElderCompactTone.primarySoft,
+                onPressed: () {
+                  if (controller.isSpeaking) {
+                    controller.stopVoice();
+                    return;
+                  }
+                  final String ticketSpeech = ticket == null
+                      ? ''
+                      : 'Anda punya tiket aktif nomor ${ticket.nomorAntrean} di ${ticket.namaFasilitas}, perkiraan pukul ${ticket.perkiraanDipanggil}. ';
+                  final String medSpeech = pendingMeds.isEmpty
+                      ? 'Semua obat rutin hari ini sudah diminum.'
+                      : 'Ada ${pendingMeds.length} obat yang belum diminum hari ini, yaitu ${pendingMeds.map((MedicationItem m) => m.namaObat).join(", ")}.';
+                  controller.speak('$ticketSpeech$medSpeech');
+                },
               ),
             ],
           ),
         ),
         SizedBox(height: palette.sectionSpacing),
 
-        // Active Ticket Alert Banner
         if (ticket != null) ...<Widget>[
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFFECFDF5),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: const Color(0xFF03543F), width: 2),
-            ),
+          ElderSectionCard(
+            palette: palette,
+            backgroundColor: palette.warmAntiGlare
+                ? palette.surfaceSoft
+                : const Color(0xFFECFDF5),
+            borderColor: palette.emerald,
+            borderWidth: palette.activeBorderWidth,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
-                    const Icon(Icons.confirmation_number_rounded, color: Color(0xFF03543F)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'ANTREAN AKTIF • ${ticket.nomorAntrean}',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w900,
-                          color: Color(0xFF03543F),
-                        ),
-                      ),
+                    StatusBadge(
+                      label: 'Antrean Aktif • ${ticket.nomorAntrean}',
+                      palette: palette,
+                      tone: StatusTone.success,
+                      icon: Icons.confirmation_number_rounded,
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Text(ticket.namaFasilitas, style: palette.titleStyle(18)),
-                const SizedBox(height: 2),
+                SizedBox(height: palette.itemSpacing),
+                Text(ticket.namaFasilitas, style: palette.cardTitleStyle),
+                const SizedBox(height: 4),
                 Text(
                   'Jadwal ${ticket.hariLabel}, perkiraan dipanggil ${ticket.perkiraanDipanggil}.',
-                  style: palette.mutedStyle(14.5),
+                  style: palette.mutedStyle(16),
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: palette.itemSpacing + 2),
                 AccessibleButton(
                   label: 'Buka Tiket & Konfirmasi Hadir',
                   palette: palette,
@@ -159,41 +144,38 @@ class NotificationsScreen extends StatelessWidget {
           SizedBox(height: palette.sectionSpacing),
         ],
 
-        // Medication Reminders
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          runSpacing: palette.itemSpacing,
+          spacing: palette.itemSpacing,
           children: <Widget>[
-            Expanded(
-              child: Text('Pengingat Minum Obat', style: palette.titleStyle(18)),
-            ),
-            TextButton(
+            Text('Pengingat Minum Obat', style: palette.sectionTitleStyle),
+            ElderCompactButton(
+              label: 'Kelola Semua',
+              icon: Icons.tune_rounded,
+              palette: palette,
+              tone: ElderCompactTone.primarySoft,
               onPressed: () => controller.openSubScreen(SubScreen.tiket, ticketTab: 1),
-              child: const Text(
-                'Kelola Semua',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0A56B3),
-                ),
-              ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: palette.itemSpacing),
         if (pendingMeds.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: const Color(0xFF10B981)),
-            ),
+          ElderSectionCard(
+            palette: palette,
+            borderColor: palette.emerald,
             child: Row(
               children: <Widget>[
-                const Icon(Icons.check_circle_rounded, color: Color(0xFF03543F), size: 28),
+                Icon(Icons.check_circle_rounded, color: palette.emerald, size: 28),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     'Hebat! Semua obat rutin hari ini sudah diminum.',
-                    style: palette.titleStyle(15.5).copyWith(color: const Color(0xFF03543F)),
+                    style: palette.bodyStyle(16).copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: palette.emerald,
+                        ),
                   ),
                 ),
               ],
@@ -201,19 +183,14 @@ class NotificationsScreen extends StatelessWidget {
           )
         else
           for (final MedicationItem med in pendingMeds) ...<Widget>[
-            Container(
-              padding: const EdgeInsets.all(16),
-              margin: const EdgeInsets.only(bottom: 12),
-              decoration: BoxDecoration(
-                color: palette.warmAntiGlare ? palette.surface : const Color(0xFFFFFBEB),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: palette.highContrastBorders
-                      ? const Color(0xFF0F172A)
-                      : const Color(0xFFF59E0B),
-                  width: palette.borderWidth,
-                ),
-              ),
+            ElderSectionCard(
+              palette: palette,
+              backgroundColor: palette.warmAntiGlare
+                  ? palette.surface
+                  : const Color(0xFFFFFBEB),
+              borderColor: palette.highContrastBorders
+                  ? const Color(0xFF0F172A)
+                  : palette.amber,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
@@ -221,36 +198,42 @@ class NotificationsScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Container(
-                        width: 44,
-                        height: 44,
+                        width: palette.iconBoxSize,
+                        height: palette.iconBoxSize,
                         decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFFF59E0B)),
+                          color: palette.surface,
+                          borderRadius: BorderRadius.circular(palette.iconBoxRadius),
+                          border: Border.all(
+                            color: palette.amber,
+                            width: palette.borderWidth,
+                          ),
                         ),
-                        child: const Icon(Icons.medication_rounded, color: Color(0xFFB45309)),
+                        child: Icon(
+                          Icons.medication_rounded,
+                          color: palette.amber,
+                          size: 26,
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            Text(
-                              'JADWAL ${medicationScheduleLabel(med.jadwal).toUpperCase()}',
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w900,
-                                color: Color(0xFF92400E),
-                              ),
+                            StatusBadge(
+                              label: 'Jadwal ${medicationScheduleLabel(med.jadwal)}',
+                              palette: palette,
+                              tone: StatusTone.warning,
                             ),
-                            Text(med.namaObat, style: palette.titleStyle(17)),
-                            Text(med.dosis, style: palette.mutedStyle(14.5)),
+                            const SizedBox(height: 6),
+                            Text(med.namaObat, style: palette.cardTitleStyle),
+                            const SizedBox(height: 2),
+                            Text(med.dosis, style: palette.mutedStyle(16)),
                           ],
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: palette.itemSpacing + 2),
                   AccessibleButton(
                     label: 'Tandai Sudah Minum',
                     icon: Icons.check_circle_outline_rounded,
@@ -261,45 +244,18 @@ class NotificationsScreen extends StatelessWidget {
                 ],
               ),
             ),
+            SizedBox(height: palette.itemSpacing + 2),
           ],
-        const SizedBox(height: 4),
 
-        // Latest Screening Shortcut Row
-        Material(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(22),
-          child: InkWell(
-            onTap: () => controller.openSubScreen(SubScreen.panduanSos, helpTab: 1),
-            borderRadius: BorderRadius.circular(22),
-            child: Container(
-              padding: const EdgeInsets.all(15),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: palette.border, width: palette.borderWidth),
-              ),
-              child: Row(
-                children: <Widget>[
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEDE9FE),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(
-                      Icons.monitor_heart_rounded,
-                      color: Color(0xFF6D28D9),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text('Cek Kesehatan Mandiri', style: palette.titleStyle(17.5)),
-                  ),
-                  const Icon(Icons.chevron_right_rounded, color: Color(0xFF0A56B3)),
-                ],
-              ),
-            ),
-          ),
+        SizedBox(height: palette.itemSpacing - 4),
+        ElderNavRow(
+          title: 'Cek Kesehatan Mandiri',
+          subtitle: 'Skrining kesehatan lansia 4 pertanyaan sederhana',
+          icon: Icons.monitor_heart_rounded,
+          iconBg: const Color(0xFFEDE9FE),
+          iconColor: const Color(0xFF6D28D9),
+          palette: palette,
+          onTap: () => controller.openSubScreen(SubScreen.panduanSos, helpTab: 1),
         ),
       ],
     );

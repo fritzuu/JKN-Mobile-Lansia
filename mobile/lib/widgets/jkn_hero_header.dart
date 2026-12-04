@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../theme/jkn_theme.dart';
+import 'elder_section_card.dart';
 
-/// Ultra-clean sky-blue layered wave header with big, crisp typography,
-/// transparent grandparents illustration, authentic Mobile JKN logo, and Mode Lansia pill.
+/// Sky-blue layered wave header with contrast-backed typography,
+/// grandparents illustration, Mobile JKN brand chip, and standardized Mode Lansia control.
 class JknHeroHeader extends StatelessWidget {
   const JknHeroHeader({
     super.key,
@@ -47,7 +48,7 @@ class JknHeroHeader extends StatelessWidget {
         if (palette.warmAntiGlare)
           Positioned.fill(
             child: ColoredBox(
-              color: const Color(0xFFFEF3C7).withValues(alpha: 0.24),
+              color: const Color(0xFFFEF3C7).withValues(alpha: 0.34),
             ),
           ),
         Positioned(
@@ -81,23 +82,22 @@ class JknHeroHeader extends StatelessWidget {
                   width: double.infinity,
                   child: Wrap(
                     alignment: WrapAlignment.spaceBetween,
-                    runSpacing: 8,
-                    spacing: 8,
+                    runSpacing: palette.itemSpacing,
+                    spacing: palette.itemSpacing,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
                       Container(
+                        constraints: BoxConstraints(minHeight: palette.compactButtonHeight),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
+                          horizontal: 12,
+                          vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.96),
-                          borderRadius: BorderRadius.circular(14),
+                          color: palette.surface.withValues(alpha: 0.96),
+                          borderRadius: BorderRadius.circular(palette.controlRadius),
                           border: Border.all(
-                            color: palette.highContrastBorders
-                                ? const Color(0xFF0F172A)
-                                : const Color(0xFFBFDBFE),
-                            width: 1.5,
+                            color: palette.border,
+                            width: palette.borderWidth,
                           ),
                         ),
                         child: Row(
@@ -117,146 +117,98 @@ class JknHeroHeader extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 7),
-                            const Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  'mobile',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    height: 1.0,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFF0A56B3),
-                                  ),
-                                ),
-                                Text(
-                                  'JKN',
-                                  style: TextStyle(
-                                    fontSize: 15.5,
-                                    height: 1.05,
-                                    fontWeight: FontWeight.w900,
-                                    color: Color(0xFF0F172A),
-                                  ),
-                                ),
-                              ],
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                'Mobile JKN',
+                                style: palette.bodyStyle(16).copyWith(
+                                      fontWeight: FontWeight.w900,
+                                      color: palette.deepNavy,
+                                      height: 1.1,
+                                    ),
+                              ),
                             ),
                           ],
                         ),
                       ),
-                      Material(
-                        color: Colors.white.withValues(alpha: 0.96),
-                        borderRadius: BorderRadius.circular(999),
-                        child: InkWell(
-                          key: const Key('hero-mode-lansia-button'),
-                          onTap: onOpenElderSettings,
-                          borderRadius: BorderRadius.circular(999),
-                          child: Container(
-                            constraints: const BoxConstraints(minHeight: 46),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: palette.highContrastBorders
-                                    ? const Color(0xFF0F172A)
-                                    : const Color(0xFFBFDBFE),
-                                width: 1.8,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                const Icon(
-                                  Icons.accessibility_new_rounded,
-                                  size: 20,
-                                  color: Color(0xFF0A56B3),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  elderBadgeText,
-                                  style: TextStyle(
-                                    fontSize: 15 * palette.fontScaleFactor.clamp(1.0, 1.15),
-                                    fontWeight: FontWeight.w800,
-                                    color: const Color(0xFF0F172A),
+                      ElderCompactButton(
+                        key: const Key('hero-mode-lansia-button'),
+                        label: elderBadgeText,
+                        icon: Icons.accessibility_new_rounded,
+                        palette: palette,
+                        tone: ElderCompactTone.primarySoft,
+                        onPressed: onOpenElderSettings,
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(height: palette.itemSpacing + 2),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: palette.surface.withValues(alpha: palette.warmAntiGlare ? 0.90 : 0.84),
+                    borderRadius: BorderRadius.circular(palette.cardRadius),
+                    border: Border.all(
+                      color: palette.highContrastBorders
+                          ? palette.border
+                          : palette.surface.withValues(alpha: 0.9),
+                      width: palette.borderWidth,
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: <Widget>[
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              eyebrow,
+                              style: palette.bodyStyle(16).copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: palette.textSecondary,
                                   ),
-                                ),
-                                const SizedBox(width: 2),
-                                const Icon(
-                                  Icons.chevron_right_rounded,
-                                  size: 20,
-                                  color: Color(0xFF0A56B3),
-                                ),
-                              ],
                             ),
+                            const SizedBox(height: 3),
+                            Text(
+                              headline,
+                              style: palette.titleStyle(23).copyWith(
+                                    fontWeight: FontWeight.w900,
+                                    color: palette.textPrimary,
+                                    height: 1.18,
+                                  ),
+                            ),
+                            if (subtitle != null && subtitle!.isNotEmpty) ...<Widget>[
+                              const SizedBox(height: 5),
+                              Text(
+                                subtitle!,
+                                style: palette.mutedStyle(16),
+                              ),
+                            ],
+                            if (extraAction != null) ...<Widget>[
+                              const SizedBox(height: 12),
+                              extraAction!,
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: palette.isJumbo ? 84 : 102,
+                        height: palette.isJumbo ? 84 : 102,
+                        child: Image.asset(
+                          'assets/images/lansia-hero.png',
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) => Icon(
+                            Icons.elderly_rounded,
+                            size: 62,
+                            color: palette.primaryBlue,
                           ),
                         ),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: <Widget>[
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            eyebrow,
-                            style: TextStyle(
-                              fontSize: 16 * palette.fontScaleFactor,
-                              fontWeight: FontWeight.w700,
-                              color: const Color(0xFF0F172A).withValues(alpha: 0.85),
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            headline,
-                            style: TextStyle(
-                              fontSize: 24 * palette.fontScaleFactor,
-                              fontWeight: FontWeight.w900,
-                              color: const Color(0xFF0F172A),
-                              height: 1.18,
-                            ),
-                          ),
-                          if (subtitle != null && subtitle!.isNotEmpty) ...<Widget>[
-                            const SizedBox(height: 4),
-                            Text(
-                              subtitle!,
-                              style: TextStyle(
-                                fontSize: 15.5 * palette.fontScaleFactor,
-                                fontWeight: FontWeight.w600,
-                                color: const Color(0xFF1E293B),
-                              ),
-                            ),
-                          ],
-                          if (extraAction != null) ...<Widget>[
-                            const SizedBox(height: 12),
-                            extraAction!,
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: palette.isJumbo ? 88 : 108,
-                      height: palette.isJumbo ? 88 : 108,
-                      child: Image.asset(
-                        'assets/images/lansia-hero.png',
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) => const Icon(
-                          Icons.elderly_rounded,
-                          size: 62,
-                          color: Color(0xFF0A56B3),
-                        ),
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ),

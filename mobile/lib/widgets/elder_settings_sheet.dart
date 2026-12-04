@@ -3,13 +3,13 @@ import 'package:flutter/material.dart';
 import '../models/jkn_models.dart';
 import '../state/jkn_controller.dart';
 import '../theme/jkn_theme.dart';
-import '../widgets/accessible_button.dart';
+import 'accessible_button.dart';
+import 'elder_section_card.dart';
+import 'elder_segmented_tabs.dart';
+import 'status_badge.dart';
 
-/// Interactive Mode Lansia bottom sheet matching Web ElderSettingsSheet:
-/// - Rounded white/warm-cream dialog (`border #0A56B3`) with X close + "Bacakan Penjelasan"
-/// - Soft-blue "Ukuran Huruf" box with "Kembalikan Standar" button + Besar|Ekstra|Jumbo + Live preview
-/// - 2 equal segmented tabs ("Kondisi Saya" vs "Atur Sendiri")
-/// - Active preset turns solid `#0A56B3` with white checkmark; manual items show green "Aktif" / grey "Mati" pill.
+/// Interactive Mode Lansia bottom sheet with unified tokens, labeled close button,
+/// standardized segmented tabs, and WCAG AAA warm anti-glare compliance.
 class ElderSettingsSheet extends StatefulWidget {
   const ElderSettingsSheet({
     super.key,
@@ -35,9 +35,12 @@ class _ElderSettingsSheetState extends State<ElderSettingsSheet> {
 
     return Container(
       decoration: BoxDecoration(
-        color: prefs.warmAntiGlare ? const Color(0xFFFFFDF7) : Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border.all(color: const Color(0xFF0A56B3), width: 2),
+        color: palette.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(palette.cardRadius + 4)),
+        border: Border.all(
+          color: palette.primaryBlue,
+          width: palette.activeBorderWidth,
+        ),
       ),
       child: SafeArea(
         top: false,
@@ -49,197 +52,137 @@ class _ElderSettingsSheetState extends State<ElderSettingsSheet> {
           builder: (_, ScrollController scrollController) {
             return Column(
               children: <Widget>[
-                // Sticky Top Header matching Web
                 Container(
                   padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
-                  decoration: const BoxDecoration(
-                    border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: palette.border, width: palette.borderWidth),
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: <Widget>[
                           Expanded(
-                            child: Text('Pengaturan Mode Lansia', style: palette.titleStyle(20)),
+                            child: Text(
+                              'Pengaturan Mode Lansia',
+                              style: palette.sectionTitleStyle,
+                            ),
                           ),
                           const SizedBox(width: 10),
-                          Material(
-                            color: const Color(0xFFF8FAFC),
-                            borderRadius: BorderRadius.circular(14),
-                            child: InkWell(
-                              onTap: () {
-                                controller.closeElderSettings();
-                                Navigator.of(context).pop();
-                              },
-                              borderRadius: BorderRadius.circular(14),
-                              child: Container(
-                                width: 48,
-                                height: 48,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: palette.border, width: 1.8),
-                                ),
-                                child: const Icon(Icons.close_rounded, color: Color(0xFF0F172A)),
-                              ),
-                            ),
+                          ElderCompactButton(
+                            label: 'Tutup',
+                            icon: Icons.close_rounded,
+                            palette: palette,
+                            tone: ElderCompactTone.neutral,
+                            onPressed: () {
+                              controller.closeElderSettings();
+                              Navigator.of(context).pop();
+                            },
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      Material(
-                        color: const Color(0xFFEFF6FF),
-                        borderRadius: BorderRadius.circular(14),
-                        child: InkWell(
-                          onTap: () => controller.speak(
-                            'Ini adalah pengaturan Mode Lansia. Pilih ukuran huruf Besar, Ekstra, atau Jumbo. Atau pilih satu tombol di tab Kondisi Saya seperti Mata Buram atau Tangan Gemetar.',
-                          ),
-                          borderRadius: BorderRadius.circular(14),
-                          child: Container(
-                            constraints: const BoxConstraints(minHeight: 46),
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: const Color(0xFF0A56B3), width: 1.6),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                Icon(Icons.volume_up_rounded, size: 20, color: Color(0xFF0A56B3)),
-                                SizedBox(width: 8),
-                                Text(
-                                  'Bacakan Penjelasan',
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFF0A56B3),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                      SizedBox(height: palette.itemSpacing),
+                      ElderCompactButton(
+                        label: controller.isSpeaking
+                            ? 'Hentikan Suara Penjelasan'
+                            : 'Bacakan Penjelasan',
+                        icon: controller.isSpeaking
+                            ? Icons.stop_circle_rounded
+                            : Icons.volume_up_rounded,
+                        palette: palette,
+                        tone: controller.isSpeaking
+                            ? ElderCompactTone.amberSoft
+                            : ElderCompactTone.primarySoft,
+                        onPressed: () {
+                          if (controller.isSpeaking) {
+                            controller.stopVoice();
+                          } else {
+                            controller.speak(
+                              'Ini adalah pengaturan Mode Lansia. Pilih ukuran huruf Besar, Ekstra, atau Jumbo. Atau pilih satu tombol di tab Kondisi Saya seperti Mata Buram atau Tangan Gemetar.',
+                            );
+                          }
+                        },
                       ),
                     ],
                   ),
                 ),
-
-                // Scrollable Body
                 Expanded(
                   child: ListView(
                     controller: scrollController,
                     padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
                     children: <Widget>[
-                      // Soft-blue Font Size & Live Preview Box matching Web
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: const Color(0xFFBFDBFE)),
-                        ),
+                      ElderSectionCard(
+                        palette: palette,
+                        backgroundColor: palette.surfaceSoft,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             Wrap(
                               alignment: WrapAlignment.spaceBetween,
-                              runSpacing: 8,
-                              spacing: 8,
+                              runSpacing: palette.itemSpacing,
+                              spacing: palette.itemSpacing,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: <Widget>[
-                                Text('Ukuran Huruf', style: palette.titleStyle(17)),
-                                Material(
+                                Text('Ukuran Huruf', style: palette.cardTitleStyle),
+                                ElderCompactButton(
                                   key: const Key('elder-reset-button'),
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: InkWell(
-                                    onTap: controller.resetElderSettings,
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 8,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(
-                                          color: const Color(0xFF0A56B3),
-                                          width: 1.5,
-                                        ),
-                                      ),
-                                      child: const Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: <Widget>[
-                                          Icon(
-                                            Icons.refresh_rounded,
-                                            size: 16,
-                                            color: Color(0xFF0A56B3),
-                                          ),
-                                          SizedBox(width: 6),
-                                          Text(
-                                            'Kembalikan Standar',
-                                            style: TextStyle(
-                                              fontSize: 13.5,
-                                              fontWeight: FontWeight.w800,
-                                              color: Color(0xFF0A56B3),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
+                                  label: 'Kembalikan Standar',
+                                  icon: Icons.refresh_rounded,
+                                  palette: palette,
+                                  tone: ElderCompactTone.primarySoft,
+                                  onPressed: controller.resetElderSettings,
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 12),
-                            Row(
-                              children: <Widget>[
-                                _FontChoiceChip(
-                                  key: const Key('font-scale-besar'),
+                            SizedBox(height: palette.itemSpacing),
+                            ElderSegmentedTabs<TextScale>(
+                              selectedValue: prefs.textScale,
+                              palette: palette,
+                              onChanged: controller.setTextScale,
+                              items: const <ElderSegmentedTabItem<TextScale>>[
+                                ElderSegmentedTabItem<TextScale>(
+                                  key: Key('font-scale-besar'),
+                                  value: TextScale.besar,
                                   label: 'Besar',
-                                  selected: prefs.textScale == TextScale.besar,
-                                  palette: palette,
-                                  onTap: () => controller.setTextScale(TextScale.besar),
                                 ),
-                                const SizedBox(width: 8),
-                                _FontChoiceChip(
-                                  key: const Key('font-scale-ekstra'),
+                                ElderSegmentedTabItem<TextScale>(
+                                  key: Key('font-scale-ekstra'),
+                                  value: TextScale.ekstra,
                                   label: 'Ekstra',
-                                  selected: prefs.textScale == TextScale.ekstra,
-                                  palette: palette,
-                                  onTap: () => controller.setTextScale(TextScale.ekstra),
                                 ),
-                                const SizedBox(width: 8),
-                                _FontChoiceChip(
-                                  key: const Key('font-scale-jumbo'),
+                                ElderSegmentedTabItem<TextScale>(
+                                  key: Key('font-scale-jumbo'),
+                                  value: TextScale.jumbo,
                                   label: 'Jumbo',
-                                  selected: prefs.textScale == TextScale.jumbo,
-                                  palette: palette,
-                                  onTap: () => controller.setTextScale(TextScale.jumbo),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 12),
+                            SizedBox(height: palette.itemSpacing),
                             Container(
                               width: double.infinity,
-                              padding: const EdgeInsets.all(12),
+                              padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: palette.border),
+                                color: palette.surface,
+                                borderRadius: BorderRadius.circular(palette.controlRadius),
+                                border: Border.all(
+                                  color: palette.border,
+                                  width: palette.borderWidth,
+                                ),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: <Widget>[
                                   Text(
                                     'Contoh besar tulisan sekarang:',
-                                    style: palette.mutedStyle(13.5),
+                                    style: palette.mutedStyle(16),
                                   ),
-                                  const SizedBox(height: 2),
+                                  const SizedBox(height: 4),
                                   Text(
                                     'Selamat Pagi, Bapak/Ibu!',
-                                    style: palette.titleStyle(20),
+                                    style: palette.sectionTitleStyle,
                                   ),
                                 ],
                               ),
@@ -247,34 +190,25 @@ class _ElderSettingsSheetState extends State<ElderSettingsSheet> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 16),
-
-                      // 2 Equal Mode Tabs matching Web
-                      Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: _SegmentButton(
-                              key: const Key('elder-tab-kondisi'),
-                              label: 'Kondisi Saya',
-                              selected: _activeTab == 0,
-                              palette: palette,
-                              onTap: () => setState(() => _activeTab = 0),
-                            ),
+                      SizedBox(height: palette.sectionSpacing),
+                      ElderSegmentedTabs<int>(
+                        selectedValue: _activeTab,
+                        palette: palette,
+                        onChanged: (int value) => setState(() => _activeTab = value),
+                        items: const <ElderSegmentedTabItem<int>>[
+                          ElderSegmentedTabItem<int>(
+                            key: Key('elder-tab-kondisi'),
+                            value: 0,
+                            label: 'Kondisi Saya',
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _SegmentButton(
-                              key: const Key('elder-tab-manual'),
-                              label: 'Atur Sendiri',
-                              selected: _activeTab == 1,
-                              palette: palette,
-                              onTap: () => setState(() => _activeTab = 1),
-                            ),
+                          ElderSegmentedTabItem<int>(
+                            key: Key('elder-tab-manual'),
+                            value: 1,
+                            label: 'Atur Sendiri',
                           ),
                         ],
                       ),
-                      const SizedBox(height: 14),
-
+                      SizedBox(height: palette.itemSpacing + 4),
                       if (_activeTab == 0) ...<Widget>[
                         _PresetCard(
                           key: const Key('preset-buram'),
@@ -289,7 +223,7 @@ class _ElderSettingsSheetState extends State<ElderSettingsSheet> {
                                 : AccessibilityPreset.buram,
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        SizedBox(height: palette.itemSpacing),
                         _PresetCard(
                           key: const Key('preset-silau'),
                           title: 'Silau / Katarak',
@@ -303,7 +237,7 @@ class _ElderSettingsSheetState extends State<ElderSettingsSheet> {
                                 : AccessibilityPreset.silau,
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        SizedBox(height: palette.itemSpacing),
                         _PresetCard(
                           key: const Key('preset-kontras'),
                           title: 'Susah Bedakan Warna',
@@ -317,11 +251,11 @@ class _ElderSettingsSheetState extends State<ElderSettingsSheet> {
                                 : AccessibilityPreset.kontras,
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        SizedBox(height: palette.itemSpacing),
                         _PresetCard(
                           key: const Key('preset-tremor'),
                           title: 'Tangan Gemetar',
-                          description: 'Tombol tinggi & lega',
+                          description: 'Tombol tinggi, lega & tahan ketuk ganda',
                           icon: Icons.touch_app_rounded,
                           active: prefs.activePreset == AccessibilityPreset.tremor,
                           palette: palette,
@@ -341,7 +275,7 @@ class _ElderSettingsSheetState extends State<ElderSettingsSheet> {
                             warmAntiGlare: !prefs.warmAntiGlare,
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        SizedBox(height: palette.itemSpacing),
                         _ManualPillToggleCard(
                           title: 'Garis Kotak Lebih Tebal',
                           subtitle: 'Agar batas tombol tampak jelas',
@@ -351,7 +285,7 @@ class _ElderSettingsSheetState extends State<ElderSettingsSheet> {
                             highContrastBorders: !prefs.highContrastBorders,
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        SizedBox(height: palette.itemSpacing),
                         _ManualPillToggleCard(
                           title: 'Tombol Tinggi & Berjarak',
                           subtitle: 'Mencegah salah tekan saat tangan gemetar',
@@ -361,7 +295,7 @@ class _ElderSettingsSheetState extends State<ElderSettingsSheet> {
                             largeTouchSpacing: !prefs.largeTouchSpacing,
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        SizedBox(height: palette.itemSpacing),
                         _ManualPillToggleCard(
                           title: 'Layar Diam (Tidak Pusing)',
                           subtitle: 'Menghentikan gerakan animasi di layar',
@@ -371,7 +305,7 @@ class _ElderSettingsSheetState extends State<ElderSettingsSheet> {
                             reduceMotion: !prefs.reduceMotion,
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        SizedBox(height: palette.itemSpacing),
                         _ManualPillToggleCard(
                           title: 'Suara Pembaca Layar',
                           subtitle: 'Bacakan isi menu secara otomatis',
@@ -381,7 +315,7 @@ class _ElderSettingsSheetState extends State<ElderSettingsSheet> {
                             autoVoice: !prefs.autoVoice,
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        SizedBox(height: palette.itemSpacing),
                         _ManualPillToggleCard(
                           title: 'Bunyi Ketuk & Getar',
                           subtitle: 'Getar halus & bunyi lembut saat tombol ditekan',
@@ -392,7 +326,7 @@ class _ElderSettingsSheetState extends State<ElderSettingsSheet> {
                           ),
                         ),
                       ],
-                      const SizedBox(height: 20),
+                      SizedBox(height: palette.sectionSpacing),
                       AccessibleButton(
                         key: const Key('elder-save-close-button'),
                         label: 'Selesai & Simpan Pengaturan',
@@ -410,103 +344,6 @@ class _ElderSettingsSheetState extends State<ElderSettingsSheet> {
               ],
             );
           },
-        ),
-      ),
-    );
-  }
-}
-
-class _FontChoiceChip extends StatelessWidget {
-  const _FontChoiceChip({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.palette,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final JknPalette palette;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Material(
-        color: selected ? const Color(0xFF0A56B3) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 54),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: selected ? const Color(0xFF08428A) : palette.border,
-                width: 2,
-              ),
-            ),
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 16 * palette.fontScaleFactor.clamp(1.0, 1.15),
-                fontWeight: FontWeight.w800,
-                color: selected ? Colors.white : const Color(0xFF0F172A),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SegmentButton extends StatelessWidget {
-  const _SegmentButton({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.palette,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final JknPalette palette;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? const Color(0xFF0A56B3) : const Color(0xFFF8FAFC),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 54),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: selected ? const Color(0xFF08428A) : palette.border,
-              width: 2,
-            ),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 16 * palette.fontScaleFactor.clamp(1.0, 1.15),
-              fontWeight: FontWeight.w800,
-              color: selected ? Colors.white : const Color(0xFF0F172A),
-            ),
-          ),
         ),
       ),
     );
@@ -533,64 +370,68 @@ class _PresetCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final BorderRadius radius = BorderRadius.circular(palette.controlRadius);
+
     return Material(
-      color: active ? const Color(0xFF0A56B3) : const Color(0xFFF8FAFC),
-      borderRadius: BorderRadius.circular(18),
+      color: active ? palette.primaryBlue : palette.surface,
+      borderRadius: radius,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: radius,
         child: Container(
-          padding: const EdgeInsets.all(16),
+          constraints: BoxConstraints(minHeight: palette.minButtonHeight + 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: radius,
             border: Border.all(
-              color: active ? const Color(0xFF08428A) : palette.border,
-              width: 2,
+              color: active
+                  ? (palette.highContrastBorders ? const Color(0xFF0F172A) : palette.primaryBlue)
+                  : palette.border,
+              width: active ? palette.activeBorderWidth : palette.borderWidth,
             ),
           ),
           child: Row(
             children: <Widget>[
               Container(
-                width: 46,
-                height: 46,
+                width: palette.iconBoxSize,
+                height: palette.iconBoxSize,
                 decoration: BoxDecoration(
-                  color: active ? Colors.white.withValues(alpha: 0.2) : Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: active ? null : Border.all(color: palette.border),
+                  color: active ? Colors.white.withValues(alpha: 0.18) : palette.surfaceSoft,
+                  borderRadius: BorderRadius.circular(palette.iconBoxRadius),
                 ),
                 child: Icon(
                   icon,
-                  size: 24,
-                  color: active ? Colors.white : const Color(0xFF0A56B3),
+                  size: 26,
+                  color: active ? Colors.white : palette.primaryBlue,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
                       title,
-                      style: palette.titleStyle(17).copyWith(
-                            color: active ? Colors.white : const Color(0xFF0F172A),
-                          ),
+                      style: palette.cardTitleStyle.copyWith(
+                        color: active ? Colors.white : palette.textPrimary,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       description,
-                      style: palette.mutedStyle(14.5).copyWith(
-                            color: active
-                                ? Colors.white.withValues(alpha: 0.94)
-                                : const Color(0xFF334155),
-                          ),
+                      style: palette.mutedStyle(16).copyWith(
+                        color: active ? const Color(0xFFF1F5F9) : palette.textSecondary,
+                      ),
                     ),
                   ],
                 ),
               ),
-              if (active) ...<Widget>[
-                const SizedBox(width: 8),
-                const Icon(Icons.check_circle_rounded, color: Colors.white, size: 28),
-              ],
+              const SizedBox(width: 8),
+              Icon(
+                active ? Icons.check_circle_rounded : Icons.circle_outlined,
+                size: 28,
+                color: active ? Colors.white : palette.textSecondary,
+              ),
             ],
           ),
         ),
@@ -616,17 +457,23 @@ class _ManualPillToggleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final BorderRadius radius = BorderRadius.circular(palette.controlRadius);
+
     return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
+      color: palette.surface,
+      borderRadius: radius,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: radius,
         child: Container(
-          padding: const EdgeInsets.all(15),
+          constraints: BoxConstraints(minHeight: palette.minButtonHeight + 10),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: palette.border, width: 2),
+            borderRadius: radius,
+            border: Border.all(
+              color: active ? palette.emerald : palette.border,
+              width: active ? palette.activeBorderWidth : palette.borderWidth,
+            ),
           ),
           child: Row(
             children: <Widget>[
@@ -634,27 +481,18 @@ class _ManualPillToggleCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(title, style: palette.titleStyle(16)),
+                    Text(title, style: palette.bodyStyle(17).copyWith(fontWeight: FontWeight.w800)),
                     const SizedBox(height: 2),
-                    Text(subtitle, style: palette.mutedStyle(14)),
+                    Text(subtitle, style: palette.mutedStyle(16)),
                   ],
                 ),
               ),
               const SizedBox(width: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: active ? const Color(0xFF03543F) : const Color(0xFFE2E8F0),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  active ? 'Aktif' : 'Mati',
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w800,
-                    color: active ? Colors.white : const Color(0xFF0F172A),
-                  ),
-                ),
+              StatusBadge(
+                label: active ? 'Aktif' : 'Mati',
+                palette: palette,
+                tone: active ? StatusTone.success : StatusTone.neutral,
+                icon: active ? Icons.check_rounded : null,
               ),
             ],
           ),

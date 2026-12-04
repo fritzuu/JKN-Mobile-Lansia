@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../models/jkn_models.dart';
 
-/// Visual tokens computed from the current [ElderPrefs] accessibility state.
+/// Visual & ergonomic tokens computed from the current [ElderPrefs] state.
+///
+/// Acts as the single source of truth for colors, radii, borders, spacing,
+/// target heights, and scaled Atkinson Hyperlegible typography across the app.
 class JknPalette {
   const JknPalette({
     required this.background,
@@ -12,14 +15,22 @@ class JknPalette {
     required this.textSecondary,
     required this.border,
     required this.borderWidth,
+    required this.activeBorderWidth,
     required this.primaryBlue,
     required this.deepNavy,
     required this.emerald,
     required this.amber,
     required this.dangerRed,
     required this.minButtonHeight,
+    required this.compactButtonHeight,
     required this.cardRadius,
+    required this.controlRadius,
+    required this.badgeRadius,
+    required this.iconBoxSize,
+    required this.iconBoxRadius,
+    required this.itemSpacing,
     required this.sectionSpacing,
+    required this.cardPaddingValue,
     required this.fontScaleFactor,
     required this.isJumbo,
     required this.isEkstra,
@@ -29,6 +40,8 @@ class JknPalette {
     required this.reduceMotion,
   });
 
+  static const String fontFamilyName = 'AtkinsonHyperlegible';
+
   final Color background;
   final Color surface;
   final Color surfaceSoft;
@@ -36,14 +49,43 @@ class JknPalette {
   final Color textSecondary;
   final Color border;
   final double borderWidth;
+  final double activeBorderWidth;
   final Color primaryBlue;
   final Color deepNavy;
   final Color emerald;
   final Color amber;
   final Color dangerRed;
+
+  /// Minimum interactive height for primary actions, choice cards, nav rows, and PIN pads.
   final double minButtonHeight;
+
+  /// Minimum interactive height for compact inline/header buttons (>= 48dp, scales with tremor).
+  final double compactButtonHeight;
+
+  /// Standard radius for top-level container cards across every screen.
   final double cardRadius;
+
+  /// Standard radius for controls, buttons, inputs, tabs, PIN keys, and choice cards.
+  final double controlRadius;
+
+  /// Standard pill radius for all status badges and tags.
+  final double badgeRadius;
+
+  /// Standard square container size for leading icons in nav/setting rows.
+  final double iconBoxSize;
+
+  /// Standard radius for [iconBoxSize] containers.
+  final double iconBoxRadius;
+
+  /// Standard gap between adjacent interactive items (always placed outside tap target).
+  final double itemSpacing;
+
+  /// Standard vertical gap between major sections.
   final double sectionSpacing;
+
+  /// Standard inner padding for container cards.
+  final double cardPaddingValue;
+
   final double fontScaleFactor;
   final bool isJumbo;
   final bool isEkstra;
@@ -51,6 +93,8 @@ class JknPalette {
   final bool highContrastBorders;
   final bool largeTouchSpacing;
   final bool reduceMotion;
+
+  EdgeInsets get cardPadding => EdgeInsets.all(cardPaddingValue);
 
   /// Builds dynamic color & sizing tokens tuned to the user's [prefs].
   factory JknPalette.fromPrefs(ElderPrefs prefs) {
@@ -71,17 +115,25 @@ class JknPalette {
       surface: warm ? const Color(0xFFFFFBF2) : const Color(0xFFFFFFFF),
       surfaceSoft: warm ? const Color(0xFFF4E8CB) : const Color(0xFFEFF6FF),
       textPrimary: const Color(0xFF0F172A),
-      textSecondary: highContrast ? const Color(0xFF1E293B) : const Color(0xFF475569),
+      textSecondary: highContrast ? const Color(0xFF1E293B) : const Color(0xFF334155),
       border: highContrast ? const Color(0xFF0F172A) : const Color(0xFFCBD5E1),
       borderWidth: highContrast ? 2.5 : 1.5,
-      primaryBlue: highContrast ? const Color(0xFF004A99) : const Color(0xFF005EB8),
+      activeBorderWidth: highContrast ? 3.0 : 2.0,
+      primaryBlue: highContrast ? const Color(0xFF00408A) : const Color(0xFF0052A3),
       deepNavy: const Color(0xFF0C2D57),
-      emerald: highContrast ? const Color(0xFF046C4E) : const Color(0xFF00875A),
-      amber: const Color(0xFFB45309),
-      dangerRed: const Color(0xFFB91C1C),
+      emerald: highContrast ? const Color(0xFF024E39) : const Color(0xFF03543F),
+      amber: const Color(0xFF92400E),
+      dangerRed: const Color(0xFF991B1B),
       minButtonHeight: largeTouch ? 66.0 : 56.0,
+      compactButtonHeight: largeTouch ? 66.0 : 48.0,
       cardRadius: 20.0,
-      sectionSpacing: largeTouch ? 20.0 : 14.0,
+      controlRadius: 16.0,
+      badgeRadius: 999.0,
+      iconBoxSize: 48.0,
+      iconBoxRadius: 14.0,
+      itemSpacing: largeTouch ? 14.0 : 10.0,
+      sectionSpacing: largeTouch ? 20.0 : 16.0,
+      cardPaddingValue: largeTouch ? 20.0 : 16.0,
       fontScaleFactor: scaleFactor,
       isJumbo: jumbo,
       isEkstra: ekstra,
@@ -92,25 +144,72 @@ class JknPalette {
     );
   }
 
+  /// Scaled page-level heading (22sp base).
+  TextStyle get pageTitleStyle => titleStyle(22);
+
+  /// Scaled section heading (20sp base).
+  TextStyle get sectionTitleStyle => titleStyle(20);
+
+  /// Scaled card heading (18sp base).
+  TextStyle get cardTitleStyle => titleStyle(18);
+
+  /// Scaled bold heading with open-aperture font and minimum 16sp base.
   TextStyle titleStyle([double baseSize = 20]) => TextStyle(
-        fontSize: baseSize * fontScaleFactor,
+        fontFamily: fontFamilyName,
+        fontSize: (baseSize < 16 ? 16.0 : baseSize) * fontScaleFactor,
         fontWeight: FontWeight.w800,
         color: textPrimary,
         height: 1.25,
       );
 
+  /// Scaled readable body copy (17sp default, minimum 16sp base).
   TextStyle bodyStyle([double baseSize = 17]) => TextStyle(
-        fontSize: baseSize * fontScaleFactor,
+        fontFamily: fontFamilyName,
+        fontSize: (baseSize < 16 ? 16.0 : baseSize) * fontScaleFactor,
         fontWeight: FontWeight.w600,
         color: textPrimary,
         height: 1.4,
       );
 
-  TextStyle mutedStyle([double baseSize = 15.5]) => TextStyle(
-        fontSize: baseSize * fontScaleFactor,
+  /// Scaled secondary copy meeting >= 7:1 contrast (16sp minimum base).
+  TextStyle mutedStyle([double baseSize = 16]) => TextStyle(
+        fontFamily: fontFamilyName,
+        fontSize: (baseSize < 16 ? 16.0 : baseSize) * fontScaleFactor,
         fontWeight: FontWeight.w600,
         color: textSecondary,
         height: 1.35,
+      );
+
+  /// Scaled badge/tag text (16sp minimum base).
+  TextStyle badgeStyle([Color? color]) => TextStyle(
+        fontFamily: fontFamilyName,
+        fontSize: 16.0 * fontScaleFactor,
+        fontWeight: FontWeight.w800,
+        color: color ?? textPrimary,
+        height: 1.2,
+      );
+
+  /// Scaled tabular numeric typography for NIK, JKN card number, queue code, and phone numbers.
+  TextStyle tabularNumberStyle({
+    double baseSize = 20,
+    FontWeight weight = FontWeight.w800,
+    Color? color,
+    double? letterSpacing,
+  }) =>
+      TextStyle(
+        fontFamily: fontFamilyName,
+        fontSize: (baseSize < 16 ? 16.0 : baseSize) * fontScaleFactor,
+        fontWeight: weight,
+        color: color ?? textPrimary,
+        letterSpacing: letterSpacing,
+        height: 1.2,
+        fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+      );
+
+  /// Adds [FontFeature.tabularFigures] to an existing [TextStyle].
+  TextStyle withTabular(TextStyle base) => base.copyWith(
+        fontFamily: fontFamilyName,
+        fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
       );
 }
 
@@ -127,38 +226,87 @@ ThemeData buildJknThemeData(JknPalette palette) {
     onSurface: palette.textPrimary,
   );
 
+  final TextStyle buttonLabelStyle = palette.bodyStyle(16).copyWith(
+        fontWeight: FontWeight.w800,
+      );
+
   return ThemeData(
     useMaterial3: true,
+    fontFamily: JknPalette.fontFamilyName,
     colorScheme: scheme,
     scaffoldBackgroundColor: palette.background,
     cardColor: palette.surface,
     dividerColor: palette.border,
     splashFactory: palette.reduceMotion ? NoSplash.splashFactory : InkRipple.splashFactory,
+    textTheme: TextTheme(
+      headlineSmall: palette.pageTitleStyle,
+      titleLarge: palette.sectionTitleStyle,
+      titleMedium: palette.cardTitleStyle,
+      bodyLarge: palette.bodyStyle(17),
+      bodyMedium: palette.mutedStyle(16),
+      labelLarge: buttonLabelStyle,
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: palette.surface,
       foregroundColor: palette.textPrimary,
       elevation: 0,
       centerTitle: false,
-      titleTextStyle: palette.titleStyle(18),
+      titleTextStyle: palette.titleStyle(19),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        minimumSize: Size(48, palette.minButtonHeight),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        backgroundColor: palette.primaryBlue,
+        foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(palette.controlRadius),
+        ),
+        textStyle: buttonLabelStyle,
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: Size(48, palette.compactButtonHeight),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        foregroundColor: palette.primaryBlue,
+        backgroundColor: palette.surface,
+        side: BorderSide(color: palette.border, width: palette.borderWidth),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(palette.controlRadius),
+        ),
+        textStyle: buttonLabelStyle,
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        minimumSize: Size(48, palette.compactButtonHeight),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        foregroundColor: palette.primaryBlue,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(palette.controlRadius),
+        ),
+        textStyle: buttonLabelStyle,
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: palette.surface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(palette.controlRadius),
         borderSide: BorderSide(color: palette.border, width: palette.borderWidth),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(palette.controlRadius),
         borderSide: BorderSide(color: palette.border, width: palette.borderWidth),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: palette.primaryBlue, width: 2.5),
+        borderRadius: BorderRadius.circular(palette.controlRadius),
+        borderSide: BorderSide(color: palette.primaryBlue, width: palette.activeBorderWidth),
       ),
-      labelStyle: palette.mutedStyle(15),
-      hintStyle: palette.mutedStyle(15),
+      labelStyle: palette.mutedStyle(16),
+      hintStyle: palette.mutedStyle(16),
     ),
   );
 }

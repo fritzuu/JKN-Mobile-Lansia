@@ -3,12 +3,17 @@ import 'package:flutter/material.dart';
 import '../models/jkn_models.dart';
 import '../state/jkn_controller.dart';
 import '../theme/jkn_theme.dart';
+import '../widgets/elder_nav_row.dart';
+import '../widgets/elder_section_card.dart';
 import '../widgets/jkn_hero_header.dart';
+import '../widgets/status_badge.dart';
 
-/// Ultra-clean Home Dashboard stripped of tiny subtitle clutter:
-/// - Sky-blue layered wave hero + grandparents PNG + Mode Lansia + Bacakan Halaman
-/// - Strictly 4 Bold Essential Cards with large, readable text & minimal noise
-/// - Clean "Butuh Bantuan?" guide button below.
+/// Home Dashboard strictly preserving 4 core cards for low cognitive load:
+/// 1) Kartu Digital JKN
+/// 2) Antrean Dokter (or active Ticket)
+/// 3) Pengingat Obat
+/// 4) Telepon Keluarga
+/// Plus a standardized Panduan & Bantuan navigation row.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
@@ -25,54 +30,31 @@ class HomeScreen extends StatelessWidget {
     final QueueTicket? activeTicket = controller.activeTicket;
     final int pendingMeds = controller.pendingMedicationCount;
 
-    final Widget pillVoiceButton = Material(
-      color: Colors.white.withValues(alpha: 0.96),
-      borderRadius: BorderRadius.circular(999),
-      child: InkWell(
-        key: const Key('home-speak-summary-button'),
-        onTap: () {
-          final String ticketInfo = activeTicket == null
-              ? 'Saat ini belum ada tiket antrean aktif.'
-              : 'Anda memiliki tiket antrean nomor ${activeTicket.nomorAntrean} di ${activeTicket.namaFasilitas}.';
-          controller.speak(
-            'Halo ${patient.sapaan}. Pilih Kartu Digital JKN, Antrean Dokter, Jadwal Obat, atau Telepon Keluarga. $ticketInfo',
-          );
-        },
-        borderRadius: BorderRadius.circular(999),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 46),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: palette.primaryBlue,
-              width: 1.8,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(
-                Icons.volume_up_rounded,
-                size: 20,
-                color: palette.primaryBlue,
-              ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  'Bacakan',
-                  style: TextStyle(
-                    fontSize: 15.5 * palette.fontScaleFactor.clamp(1.0, 1.15),
-                    fontWeight: FontWeight.w800,
-                    color: palette.primaryBlue,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final Widget pillVoiceButton = ElderCompactButton(
+      key: const Key('home-speak-summary-button'),
+      label: controller.isSpeaking ? 'Hentikan Suara' : 'Bacakan',
+      icon: controller.isSpeaking ? Icons.stop_circle_rounded : Icons.volume_up_rounded,
+      palette: palette,
+      tone: controller.isSpeaking
+          ? ElderCompactTone.amberSoft
+          : ElderCompactTone.primarySoft,
+      onPressed: () {
+        if (controller.isSpeaking) {
+          controller.stopVoice();
+          return;
+        }
+        final String ticketInfo = activeTicket == null
+            ? 'Saat ini belum ada tiket antrean aktif.'
+            : 'Anda memiliki tiket antrean nomor ${activeTicket.nomorAntrean} di ${activeTicket.namaFasilitas}.';
+        controller.speak(
+          'Halo ${patient.sapaan}. Pilih Kartu Digital JKN, Antrean Dokter, Pengingat Obat, atau Telepon Keluarga. $ticketInfo',
+        );
+      },
     );
+
+    final Color activeTicketBg = palette.warmAntiGlare
+        ? palette.surfaceSoft
+        : const Color(0xFFECFDF5);
 
     return ListView(
       padding: const EdgeInsets.only(bottom: 28),
@@ -89,43 +71,46 @@ class HomeScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              // Card #1: Vivid JKN Blue Gradient Banner (Kartu Digital JKN)
+              // Card #1: Kartu Digital JKN
               Material(
                 key: const Key('home-card-kartu'),
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(palette.cardRadius),
                 child: InkWell(
                   onTap: () => controller.openSubScreen(SubScreen.kartu),
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(palette.cardRadius),
                   child: Ink(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(palette.cardRadius),
                       gradient: const LinearGradient(
                         begin: Alignment.centerLeft,
                         end: Alignment.centerRight,
-                        colors: <Color>[Color(0xFF0A56B3), Color(0xFF0284C7)],
+                        colors: <Color>[Color(0xFF0052A3), Color(0xFF0284C7)],
                       ),
-                      border: palette.highContrastBorders
-                          ? Border.all(color: const Color(0xFF0F172A), width: 2.5)
-                          : null,
+                      border: Border.all(
+                        color: palette.highContrastBorders
+                            ? const Color(0xFF0F172A)
+                            : const Color(0xFF00408A),
+                        width: palette.borderWidth,
+                      ),
                     ),
-                    padding: const EdgeInsets.all(16),
+                    padding: palette.cardPadding,
                     child: Row(
                       children: <Widget>[
                         Container(
-                          width: 64,
+                          width: 60,
                           height: 60,
                           padding: const EdgeInsets.all(6),
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.96),
-                            borderRadius: BorderRadius.circular(16),
+                            color: palette.surface,
+                            borderRadius: BorderRadius.circular(palette.controlRadius),
                           ),
                           child: Image.asset(
                             'assets/images/icon-kartu-jkn.png',
                             fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) => const Icon(
+                            errorBuilder: (_, _, _) => Icon(
                               Icons.badge_rounded,
                               size: 36,
-                              color: Color(0xFF0A56B3),
+                              color: palette.primaryBlue,
                             ),
                           ),
                         ),
@@ -136,35 +121,32 @@ class HomeScreen extends StatelessWidget {
                             children: <Widget>[
                               Text(
                                 'Kartu Digital JKN',
-                                style: TextStyle(
-                                  fontSize: 19.5 * palette.fontScaleFactor,
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
-                                ),
+                                style: palette.titleStyle(19).copyWith(
+                                      color: Colors.white,
+                                    ),
                               ),
-                              const SizedBox(height: 2),
+                              const SizedBox(height: 3),
                               Text(
                                 patient.statusAktif ? 'Status Aktif' : 'Cek Status',
-                                style: TextStyle(
-                                  fontSize: 15.5 * palette.fontScaleFactor,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white.withValues(alpha: 0.94),
-                                ),
+                                style: palette.bodyStyle(16).copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: const Color(0xFFF1F5F9),
+                                    ),
                               ),
                             ],
                           ),
                         ),
                         const SizedBox(width: 8),
                         Container(
-                          width: 38,
-                          height: 38,
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: palette.surface,
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.chevron_right_rounded,
-                            color: Color(0xFF0A56B3),
+                            color: palette.primaryBlue,
                           ),
                         ),
                       ],
@@ -172,42 +154,41 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: palette.itemSpacing + 2),
 
-              // Card #2: Antrean Online OR Active Ticket Card
+              // Card #2: Antrean Dokter OR Active Ticket Card
               Material(
                 key: const Key('home-card-antrean'),
-                color: activeTicket != null ? const Color(0xFFECFDF5) : palette.surface,
-                borderRadius: BorderRadius.circular(24),
+                color: activeTicket != null ? activeTicketBg : palette.surface,
+                borderRadius: BorderRadius.circular(palette.cardRadius),
                 child: InkWell(
                   onTap: () => controller.openSubScreen(
                     activeTicket != null ? SubScreen.tiket : SubScreen.daftarAntrean,
                   ),
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(palette.cardRadius),
                   child: Container(
-                    padding: const EdgeInsets.all(16),
+                    padding: palette.cardPadding,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(palette.cardRadius),
                       border: Border.all(
                         color: activeTicket != null ? palette.emerald : palette.border,
-                        width: activeTicket != null ? 2.2 : palette.borderWidth,
+                        width: activeTicket != null
+                            ? palette.activeBorderWidth
+                            : palette.borderWidth,
                       ),
                     ),
                     child: Row(
                       children: <Widget>[
                         Container(
-                          width: 64,
+                          width: 60,
                           height: 60,
                           padding: const EdgeInsets.all(6),
                           decoration: BoxDecoration(
-                            color: activeTicket != null
-                                ? Colors.white
-                                : const Color(0xFFEFF6FF),
-                            borderRadius: BorderRadius.circular(16),
+                            color: palette.surfaceSoft,
+                            borderRadius: BorderRadius.circular(palette.controlRadius),
                             border: Border.all(
-                              color: activeTicket != null
-                                  ? const Color(0xFF10B981)
-                                  : const Color(0xFFBFDBFE),
+                              color: activeTicket != null ? palette.emerald : palette.border,
+                              width: palette.borderWidth,
                             ),
                           ),
                           child: Image.asset(
@@ -215,7 +196,7 @@ class HomeScreen extends StatelessWidget {
                             fit: BoxFit.contain,
                             errorBuilder: (_, _, _) => Icon(
                               Icons.local_hospital_rounded,
-                              size: 36,
+                              size: 34,
                               color: palette.primaryBlue,
                             ),
                           ),
@@ -228,41 +209,39 @@ class HomeScreen extends StatelessWidget {
                               if (activeTicket != null) ...<Widget>[
                                 Text(
                                   'Tiket ${activeTicket.nomorAntrean}',
-                                  style: palette.titleStyle(19.5).copyWith(
-                                        color: const Color(0xFF03543F),
-                                      ),
+                                  style: palette.tabularNumberStyle(
+                                    baseSize: 19,
+                                    color: palette.emerald,
+                                  ),
                                 ),
+                                const SizedBox(height: 2),
                                 Text(
                                   activeTicket.namaFasilitas,
-                                  style: palette.bodyStyle(15.5),
+                                  style: palette.bodyStyle(16),
                                 ),
                               ] else ...<Widget>[
-                                Text('Antrean Dokter', style: palette.titleStyle(19.5)),
-                                Text('Daftar periksa cepat', style: palette.mutedStyle(15.5)),
+                                Text('Antrean Dokter', style: palette.titleStyle(19)),
+                                const SizedBox(height: 2),
+                                Text('Daftar periksa cepat', style: palette.mutedStyle(16)),
                               ],
                             ],
                           ),
                         ),
                         const SizedBox(width: 8),
                         Container(
-                          width: 38,
-                          height: 38,
+                          width: 40,
+                          height: 40,
                           decoration: BoxDecoration(
-                            color: activeTicket != null
-                                ? Colors.white
-                                : const Color(0xFFF1F5F9),
+                            color: palette.surfaceSoft,
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: activeTicket != null
-                                  ? palette.emerald
-                                  : palette.border,
+                              color: activeTicket != null ? palette.emerald : palette.border,
+                              width: palette.borderWidth,
                             ),
                           ),
                           child: Icon(
                             Icons.chevron_right_rounded,
-                            color: activeTicket != null
-                                ? palette.emerald
-                                : palette.primaryBlue,
+                            color: activeTicket != null ? palette.emerald : palette.primaryBlue,
                           ),
                         ),
                       ],
@@ -270,9 +249,9 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: palette.itemSpacing + 2),
 
-              // Cards #3 & #4: Clean 2-Col Tiles (1-Col in Jumbo)
+              // Cards #3 & #4: 2-Col Tiles (1-Col in Jumbo)
               if (palette.isJumbo) ...<Widget>[
                 _CompactServiceTile(
                   tileKey: const Key('home-card-obat'),
@@ -283,12 +262,12 @@ class HomeScreen extends StatelessWidget {
                   bgColor: palette.warmAntiGlare ? palette.surface : const Color(0xFFEDE9FE),
                   borderColor: palette.highContrastBorders
                       ? const Color(0xFF0F172A)
-                      : const Color(0xFFC4B5FD),
+                      : const Color(0xFF7C3AED),
                   palette: palette,
                   horizontal: true,
                   onTap: () => controller.openSubScreen(SubScreen.tiket, ticketTab: 1),
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: palette.itemSpacing + 2),
                 _CompactServiceTile(
                   tileKey: const Key('home-card-telepon'),
                   title: 'Telepon Keluarga',
@@ -298,7 +277,7 @@ class HomeScreen extends StatelessWidget {
                   bgColor: palette.warmAntiGlare ? palette.surface : const Color(0xFFDCFCE7),
                   borderColor: palette.highContrastBorders
                       ? const Color(0xFF0F172A)
-                      : const Color(0xFF86EFAC),
+                      : const Color(0xFF15803D),
                   palette: palette,
                   horizontal: true,
                   onTap: () =>
@@ -322,13 +301,13 @@ class HomeScreen extends StatelessWidget {
                               : const Color(0xFFEDE9FE),
                           borderColor: palette.highContrastBorders
                               ? const Color(0xFF0F172A)
-                              : const Color(0xFFC4B5FD),
+                              : const Color(0xFF7C3AED),
                           palette: palette,
                           onTap: () =>
                               controller.openSubScreen(SubScreen.tiket, ticketTab: 1),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      SizedBox(width: palette.itemSpacing + 2),
                       Expanded(
                         child: _CompactServiceTile(
                           tileKey: const Key('home-card-telepon'),
@@ -341,7 +320,7 @@ class HomeScreen extends StatelessWidget {
                               : const Color(0xFFDCFCE7),
                           borderColor: palette.highContrastBorders
                               ? const Color(0xFF0F172A)
-                              : const Color(0xFF86EFAC),
+                              : const Color(0xFF15803D),
                           palette: palette,
                           onTap: () => controller.openSubScreen(
                             SubScreen.panduanSos,
@@ -353,51 +332,17 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
 
-              const SizedBox(height: 12),
+              SizedBox(height: palette.itemSpacing + 2),
 
-              // Ultra-clean Help Button Strip
-              Material(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(22),
-                child: InkWell(
-                  onTap: () =>
-                      controller.openSubScreen(SubScreen.panduanSos, helpTab: 2),
-                  borderRadius: BorderRadius.circular(22),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(
-                        color: palette.border,
-                        width: palette.borderWidth,
-                      ),
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: palette.primaryBlue,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.help_outline_rounded,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text('Panduan & Bantuan', style: palette.titleStyle(17.5)),
-                        ),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          color: palette.primaryBlue,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              // Standardized Panduan & Bantuan navigation row
+              ElderNavRow(
+                title: 'Panduan & Bantuan',
+                subtitle: 'Cara pakai aplikasi & tanya jawab singkat',
+                icon: Icons.help_outline_rounded,
+                iconBg: palette.surfaceSoft,
+                iconColor: palette.primaryBlue,
+                palette: palette,
+                onTap: () => controller.openSubScreen(SubScreen.panduanSos, helpTab: 2),
               ),
             ],
           ),
@@ -434,14 +379,16 @@ class _CompactServiceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final BorderRadius radius = BorderRadius.circular(palette.cardRadius);
+
     final Widget iconBox = Container(
       width: 58,
       height: 58,
       padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor),
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(palette.controlRadius),
+        border: Border.all(color: borderColor, width: palette.borderWidth),
       ),
       child: Image.asset(
         assetPath,
@@ -457,43 +404,33 @@ class _CompactServiceTile extends StatelessWidget {
     final Widget textContent = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(title, style: palette.titleStyle(17.5)),
-        const SizedBox(height: 6),
+        Text(title, style: palette.cardTitleStyle),
+        const SizedBox(height: 8),
         if (hasAlert)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: palette.dangerRed,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              badgeLabel,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 14 * palette.fontScaleFactor.clamp(1.0, 1.15),
-                fontWeight: FontWeight.w800,
-              ),
-            ),
+          StatusBadge(
+            label: badgeLabel,
+            palette: palette,
+            tone: StatusTone.danger,
           )
         else
-          Text(badgeLabel, style: palette.mutedStyle(15)),
+          Text(badgeLabel, style: palette.mutedStyle(16)),
       ],
     );
 
     return Material(
       key: tileKey,
       color: bgColor,
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: radius,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: radius,
         child: Container(
-          padding: const EdgeInsets.all(15),
+          padding: palette.cardPadding,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: radius,
             border: Border.all(
               color: borderColor,
-              width: palette.highContrastBorders ? 2.4 : 1.6,
+              width: palette.borderWidth,
             ),
           ),
           child: horizontal
@@ -502,7 +439,7 @@ class _CompactServiceTile extends StatelessWidget {
                     iconBox,
                     const SizedBox(width: 14),
                     Expanded(child: textContent),
-                    Icon(Icons.chevron_right_rounded, color: palette.textPrimary),
+                    Icon(Icons.chevron_right_rounded, color: palette.primaryBlue, size: 28),
                   ],
                 )
               : Column(
@@ -515,16 +452,17 @@ class _CompactServiceTile extends StatelessWidget {
                       children: <Widget>[
                         iconBox,
                         Container(
-                          width: 30,
-                          height: 30,
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: palette.surface,
                             shape: BoxShape.circle,
+                            border: Border.all(color: borderColor, width: 1.2),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.chevron_right_rounded,
-                            size: 20,
-                            color: Color(0xFF0F172A),
+                            size: 22,
+                            color: palette.primaryBlue,
                           ),
                         ),
                       ],

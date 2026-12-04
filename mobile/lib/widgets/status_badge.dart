@@ -4,7 +4,7 @@ import '../theme/jkn_theme.dart';
 
 enum StatusTone { success, info, warning, danger, neutral }
 
-/// Rounded status badge with clear contrast and zero color-only ambiguity.
+/// Rounded pill badge using unified tokens with clear contrast and zero color-only ambiguity.
 class StatusBadge extends StatelessWidget {
   const StatusBadge({
     super.key,
@@ -23,24 +23,24 @@ class StatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final (Color bg, Color fg, Color borderColor) = switch (tone) {
       StatusTone.success => (
-          const Color(0xFFECFDF5),
-          const Color(0xFF065F46),
-          const Color(0xFF059669),
+          palette.warmAntiGlare ? const Color(0xFFE7F5ED) : const Color(0xFFECFDF5),
+          const Color(0xFF03543F),
+          const Color(0xFF047857),
         ),
       StatusTone.info => (
-          const Color(0xFFEFF6FF),
+          palette.warmAntiGlare ? const Color(0xFFE8EEF8) : const Color(0xFFEFF6FF),
           const Color(0xFF1E3A8A),
-          const Color(0xFF2563EB),
+          const Color(0xFF1D4ED8),
         ),
       StatusTone.warning => (
-          const Color(0xFFFFFBEB),
-          const Color(0xFF92400E),
-          const Color(0xFFD97706),
+          palette.warmAntiGlare ? const Color(0xFFFAF0D7) : const Color(0xFFFFFBEB),
+          const Color(0xFF78350F),
+          const Color(0xFFB45309),
         ),
       StatusTone.danger => (
-          const Color(0xFFFEF2F2),
+          palette.warmAntiGlare ? const Color(0xFFFAE6E6) : const Color(0xFFFEF2F2),
           const Color(0xFF991B1B),
-          const Color(0xFFDC2626),
+          const Color(0xFFB91C1C),
         ),
       StatusTone.neutral => (
           palette.surfaceSoft,
@@ -53,27 +53,23 @@ class StatusBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(palette.badgeRadius),
         border: Border.all(
           color: palette.highContrastBorders ? const Color(0xFF0F172A) : borderColor,
-          width: palette.highContrastBorders ? 2.0 : 1.2,
+          width: palette.borderWidth,
         ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           if (icon != null) ...<Widget>[
-            Icon(icon, size: 16, color: fg),
+            Icon(icon, size: 17 * palette.fontScaleFactor.clamp(1.0, 1.25), color: fg),
             const SizedBox(width: 6),
           ],
           Flexible(
             child: Text(
               label,
-              style: TextStyle(
-                fontSize: 14.5 * palette.fontScaleFactor,
-                fontWeight: FontWeight.w800,
-                color: fg,
-              ),
+              style: palette.badgeStyle(fg),
             ),
           ),
         ],

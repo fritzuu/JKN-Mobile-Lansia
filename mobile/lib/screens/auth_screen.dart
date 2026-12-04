@@ -4,10 +4,14 @@ import '../models/jkn_models.dart';
 import '../state/jkn_controller.dart';
 import '../theme/jkn_theme.dart';
 import '../widgets/accessible_button.dart';
+import '../widgets/elder_pin_pad.dart';
+import '../widgets/elder_section_card.dart';
+import '../widgets/elder_segmented_tabs.dart';
 import '../widgets/jkn_hero_header.dart';
 import '../widgets/status_badge.dart';
 
-/// Clean, low-text Login Gate with big readable labels & zero visual clutter.
+/// Clean Login Gate using unified [ElderSegmentedTabs], [ElderPinPad] (with PIN visibility toggle),
+/// [ElderSectionCard], and consistent biometric affordances.
 class AuthScreen extends StatefulWidget {
   const AuthScreen({
     super.key,
@@ -86,16 +90,8 @@ class _AuthScreenState extends State<AuthScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: palette.border,
-                      width: palette.borderWidth,
-                    ),
-                  ),
+                ElderSectionCard(
+                  palette: palette,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
@@ -105,96 +101,93 @@ class _AuthScreenState extends State<AuthScreen> {
                           label: patient.nama,
                           palette: palette,
                           tone: StatusTone.success,
+                          icon: Icons.person_rounded,
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      SizedBox(height: palette.itemSpacing + 4),
 
-                      if (palette.isJumbo)
-                        Column(
-                          children: <Widget>[
-                            _AuthTabCard(
-                              key: const Key('auth-tab-biometrik'),
-                              label: 'Sidik Jari',
-                              icon: Icons.fingerprint_rounded,
-                              selected: _mode == AuthMode.biometrik,
-                              palette: palette,
-                              onTap: () => setState(() => _mode = AuthMode.biometrik),
-                            ),
-                            const SizedBox(height: 8),
-                            _AuthTabCard(
-                              key: const Key('auth-tab-pin'),
-                              label: 'PIN Angka',
-                              icon: Icons.vpn_key_rounded,
-                              selected: _mode == AuthMode.pin,
-                              palette: palette,
-                              onTap: () => setState(() => _mode = AuthMode.pin),
-                            ),
-                            const SizedBox(height: 8),
-                            _AuthTabCard(
-                              key: const Key('auth-tab-pendamping'),
-                              label: 'Via Anak',
-                              icon: Icons.people_alt_rounded,
-                              selected: _mode == AuthMode.pendamping,
-                              palette: palette,
-                              onTap: () => setState(() => _mode = AuthMode.pendamping),
-                            ),
-                          ],
-                        )
-                      else
-                        Row(
-                          children: <Widget>[
-                            Expanded(
-                              child: _AuthTabCard(
-                                key: const Key('auth-tab-biometrik'),
-                                label: 'Sidik Jari',
-                                icon: Icons.fingerprint_rounded,
-                                selected: _mode == AuthMode.biometrik,
-                                palette: palette,
-                                onTap: () => setState(() => _mode = AuthMode.biometrik),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _AuthTabCard(
-                                key: const Key('auth-tab-pin'),
-                                label: 'PIN Angka',
-                                icon: Icons.vpn_key_rounded,
-                                selected: _mode == AuthMode.pin,
-                                palette: palette,
-                                onTap: () => setState(() => _mode = AuthMode.pin),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _AuthTabCard(
-                                key: const Key('auth-tab-pendamping'),
-                                label: 'Via Anak',
-                                icon: Icons.people_alt_rounded,
-                                selected: _mode == AuthMode.pendamping,
-                                palette: palette,
-                                onTap: () => setState(() => _mode = AuthMode.pendamping),
-                              ),
-                            ),
-                          ],
-                        ),
-                      const SizedBox(height: 16),
+                      ElderSegmentedTabs<AuthMode>(
+                        selectedValue: _mode,
+                        palette: palette,
+                        onChanged: (AuthMode next) {
+                          widget.controller.feedback();
+                          setState(() => _mode = next);
+                        },
+                        items: const <ElderSegmentedTabItem<AuthMode>>[
+                          ElderSegmentedTabItem<AuthMode>(
+                            key: Key('auth-tab-biometrik'),
+                            value: AuthMode.biometrik,
+                            label: 'Sidik Jari',
+                            icon: Icons.fingerprint_rounded,
+                          ),
+                          ElderSegmentedTabItem<AuthMode>(
+                            key: Key('auth-tab-pin'),
+                            value: AuthMode.pin,
+                            label: 'PIN 6 Angka',
+                            icon: Icons.dialpad_rounded,
+                          ),
+                          ElderSegmentedTabItem<AuthMode>(
+                            key: Key('auth-tab-pendamping'),
+                            value: AuthMode.pendamping,
+                            label: 'Dibantu Keluarga',
+                            icon: Icons.family_restroom_rounded,
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: palette.sectionSpacing),
 
                       if (_mode == AuthMode.biometrik)
                         _BiometricSection(
                           palette: palette,
                           onLogin: widget.controller.loginBiometric,
                         )
-                      else if (_mode == AuthMode.pin)
-                        _PinKeypadSection(
-                          palette: palette,
+                      else if (_mode == AuthMode.pin) ...<Widget>[
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: palette.itemSpacing,
+                          runSpacing: palette.itemSpacing,
+                          children: <Widget>[
+                            Text('Masukkan 6 Angka PIN', style: palette.cardTitleStyle),
+                            ElderCompactButton(
+                              key: const Key('pin-fill-demo-button'),
+                              label: 'Contoh PIN (Simulasi)',
+                              icon: Icons.auto_fix_high_rounded,
+                              palette: palette,
+                              tone: ElderCompactTone.primarySoft,
+                              onPressed: _fillDemoPin,
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: palette.itemSpacing + 2),
+                        ElderPinPad(
                           pin: _pin,
+                          palette: palette,
                           onDigit: _appendDigit,
-                          onClear: _clearPin,
                           onBackspace: _backspace,
-                          onFillDemo: _fillDemoPin,
-                          onSubmit: _submitPin,
-                        )
-                      else
+                          onClear: _clearPin,
+                          initialObscured: true,
+                          allowVisibilityToggle: true,
+                          toggleButtonKey: const Key('auth-pin-visibility-toggle'),
+                        ),
+                        SizedBox(height: palette.itemSpacing + 4),
+                        if (_pin.length < 6)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Text(
+                              'Kurang ${6 - _pin.length} angka PIN lagi agar tombol Masuk aktif.',
+                              style: palette.mutedStyle(16),
+                            ),
+                          ),
+                        AccessibleButton(
+                          key: const Key('pin-submit-button'),
+                          label: 'Masuk dengan PIN',
+                          icon: Icons.login_rounded,
+                          palette: palette,
+                          variant: AccessibleButtonVariant.emerald,
+                          onPressed: _pin.length == 6 ? _submitPin : null,
+                        ),
+                      ] else
                         _CompanionSection(
                           palette: palette,
                           patient: patient,
@@ -208,133 +201,39 @@ class _AuthScreenState extends State<AuthScreen> {
                     ],
                   ),
                 ),
-
                 SizedBox(height: palette.sectionSpacing),
 
-                // Clean Green Registration CTA Card
-                Material(
-                  key: const Key('open-register-wizard-button'),
-                  color: const Color(0xFFECFDF5),
-                  borderRadius: BorderRadius.circular(24),
-                  child: InkWell(
-                    onTap: widget.onOpenRegister,
-                    borderRadius: BorderRadius.circular(24),
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: palette.highContrastBorders
-                              ? const Color(0xFF0F172A)
-                              : const Color(0xFF10B981),
-                          width: 2,
-                        ),
+                ElderSectionCard(
+                  palette: palette,
+                  backgroundColor: palette.surfaceSoft,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Text(
+                        'Belum punya akun Mobile JKN?',
+                        style: palette.cardTitleStyle,
                       ),
-                      child: Row(
-                        children: <Widget>[
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF03543F),
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: const Icon(
-                              Icons.person_add_alt_1_rounded,
-                              size: 24,
-                              color: Colors.white,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Text(
-                              'Daftar Akun Lansia Baru',
-                              style: palette.titleStyle(18.5),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: const Color(0xFF10B981)),
-                            ),
-                            child: const Icon(
-                              Icons.chevron_right_rounded,
-                              color: Color(0xFF03543F),
-                            ),
-                          ),
-                        ],
+                      const SizedBox(height: 6),
+                      Text(
+                        'Pendaftaran dibuat khusus untuk lansia: 4 langkah mudah atau dibantu keluarga.',
+                        style: palette.mutedStyle(16),
                       ),
-                    ),
+                      SizedBox(height: palette.itemSpacing + 2),
+                      AccessibleButton(
+                        key: const Key('open-register-wizard-button'),
+                        label: 'Daftar Akun Baru (Panduan 4 Langkah)',
+                        icon: Icons.person_add_alt_1_rounded,
+                        palette: palette,
+                        variant: AccessibleButtonVariant.emerald,
+                        onPressed: widget.onOpenRegister,
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _AuthTabCard extends StatelessWidget {
-  const _AuthTabCard({
-    super.key,
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.palette,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final JknPalette palette;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? const Color(0xFF0A56B3) : const Color(0xFFF8FAFC),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 62),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: selected ? const Color(0xFF08428A) : palette.border,
-              width: 2,
-            ),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              Icon(
-                icon,
-                size: 22,
-                color: selected ? Colors.white : const Color(0xFF0F172A),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 15 * palette.fontScaleFactor.clamp(1.0, 1.15),
-                  fontWeight: FontWeight.w800,
-                  color: selected ? Colors.white : const Color(0xFF0F172A),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -357,242 +256,52 @@ class _BiometricSection extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xFFEFF6FF),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFBFDBFE)),
+            color: palette.surfaceSoft,
+            borderRadius: BorderRadius.circular(palette.controlRadius),
+            border: Border.all(
+              color: palette.border,
+              width: palette.borderWidth,
+            ),
           ),
           child: Row(
             children: <Widget>[
               Container(
-                padding: const EdgeInsets.all(10),
+                width: palette.iconBoxSize,
+                height: palette.iconBoxSize,
                 decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFF93C5FD)),
+                  color: palette.surface,
+                  borderRadius: BorderRadius.circular(palette.iconBoxRadius),
+                  border: Border.all(
+                    color: palette.primaryBlue,
+                    width: palette.borderWidth,
+                  ),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.fingerprint_rounded,
                   size: 30,
-                  color: Color(0xFF0A56B3),
+                  color: palette.primaryBlue,
                 ),
               ),
               const SizedBox(width: 14),
               Expanded(
-                child: Text('Masuk Sekali Sentuh', style: palette.titleStyle(18.5)),
+                child: Text(
+                  'Masuk Sekali Sentuh dengan Sidik Jari',
+                  style: palette.cardTitleStyle,
+                ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        SizedBox(height: palette.itemSpacing + 4),
         AccessibleButton(
           key: const Key('biometric-login-button'),
           label: 'Masuk Pakai Sidik Jari',
-          icon: Icons.verified_user_rounded,
+          icon: Icons.fingerprint_rounded,
           palette: palette,
           variant: AccessibleButtonVariant.primary,
           onPressed: onLogin,
         ),
       ],
-    );
-  }
-}
-
-class _PinKeypadSection extends StatelessWidget {
-  const _PinKeypadSection({
-    required this.palette,
-    required this.pin,
-    required this.onDigit,
-    required this.onClear,
-    required this.onBackspace,
-    required this.onFillDemo,
-    required this.onSubmit,
-  });
-
-  final JknPalette palette;
-  final String pin;
-  final ValueChanged<String> onDigit;
-  final VoidCallback onClear;
-  final VoidCallback onBackspace;
-  final VoidCallback onFillDemo;
-  final VoidCallback onSubmit;
-
-  @override
-  Widget build(BuildContext context) {
-    final List<String> digits = <String>['1', '2', '3', '4', '5', '6', '7', '8', '9'];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: Text('6 Angka PIN', style: palette.titleStyle(18)),
-            ),
-            Material(
-              color: const Color(0xFFEFF6FF),
-              borderRadius: BorderRadius.circular(12),
-              child: InkWell(
-                key: const Key('pin-fill-demo-button'),
-                onTap: onFillDemo,
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 44),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFF0A56B3)),
-                  ),
-                  child: const Text(
-                    'Isi Demo',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF0A56B3),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-
-        Row(
-          children: List<Widget>.generate(6, (int i) {
-            final bool filled = i < pin.length;
-            return Expanded(
-              child: Container(
-                height: 50,
-                margin: EdgeInsets.only(right: i < 5 ? 6 : 0),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFF0A56B3), width: 2),
-                ),
-                child: Text(
-                  filled ? '●' : '',
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF0F172A),
-                  ),
-                ),
-              ),
-            );
-          }),
-        ),
-        const SizedBox(height: 12),
-
-        for (int row = 0; row < 3; row++) ...<Widget>[
-          Row(
-            children: <Widget>[
-              for (int col = 0; col < 3; col++) ...<Widget>[
-                if (col > 0) const SizedBox(width: 8),
-                Expanded(
-                  child: _KeypadButton(
-                    label: digits[row * 3 + col],
-                    bg: const Color(0xFFF8FAFC),
-                    border: palette.border,
-                    fg: const Color(0xFF0F172A),
-                    onTap: () => onDigit(digits[row * 3 + col]),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 8),
-        ],
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: _KeypadButton(
-                label: 'Ulangi',
-                bg: const Color(0xFFFEF2F2),
-                border: const Color(0xFFFCA5A5),
-                fg: const Color(0xFFB91C1C),
-                isText: true,
-                onTap: onClear,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _KeypadButton(
-                label: '0',
-                bg: const Color(0xFFF8FAFC),
-                border: palette.border,
-                fg: const Color(0xFF0F172A),
-                onTap: () => onDigit('0'),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _KeypadButton(
-                label: 'Hapus',
-                bg: Colors.white,
-                border: palette.border,
-                fg: const Color(0xFF0F172A),
-                isText: true,
-                onTap: onBackspace,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        AccessibleButton(
-          key: const Key('pin-submit-button'),
-          label: 'Buka Aplikasi',
-          icon: Icons.lock_open_rounded,
-          palette: palette,
-          variant: AccessibleButtonVariant.primary,
-          onPressed: pin.length == 6 ? onSubmit : null,
-        ),
-      ],
-    );
-  }
-}
-
-class _KeypadButton extends StatelessWidget {
-  const _KeypadButton({
-    required this.label,
-    required this.bg,
-    required this.border,
-    required this.fg,
-    required this.onTap,
-    this.isText = false,
-  });
-
-  final String label;
-  final Color bg;
-  final Color border;
-  final Color fg;
-  final VoidCallback onTap;
-  final bool isText;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: bg,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 54),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: border),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: isText ? 16 : 22,
-              fontWeight: FontWeight.w800,
-              color: fg,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -620,19 +329,23 @@ class _CompanionSection extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xFFFFFBEB),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFF59E0B)),
+            color: palette.warmAntiGlare ? palette.surfaceSoft : const Color(0xFFFFFBEB),
+            borderRadius: BorderRadius.circular(palette.controlRadius),
+            border: Border.all(
+              color: palette.amber,
+              width: palette.borderWidth,
+            ),
           ),
           child: Text(
             'Minta izin masuk lewat HP ${patient.namaPendamping}',
-            style: palette.titleStyle(17),
+            style: palette.cardTitleStyle,
           ),
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: palette.itemSpacing + 2),
         if (!sent)
           AccessibleButton(
             label: 'Kirim Izin ke Keluarga',
+            icon: Icons.send_rounded,
             palette: palette,
             variant: AccessibleButtonVariant.amber,
             onPressed: onSendRequest,
@@ -641,19 +354,26 @@ class _CompanionSection extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFFECFDF5),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFF10B981)),
+              color: palette.warmAntiGlare ? palette.surfaceSoft : const Color(0xFFECFDF5),
+              borderRadius: BorderRadius.circular(palette.controlRadius),
+              border: Border.all(
+                color: palette.emerald,
+                width: palette.borderWidth,
+              ),
             ),
             child: Text(
               'Disetujui oleh ${patient.namaPendamping}!',
-              style: palette.titleStyle(16.5).copyWith(color: const Color(0xFF03543F)),
+              style: palette.bodyStyle(17).copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: palette.emerald,
+                  ),
             ),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: palette.itemSpacing),
           AccessibleButton(
             key: const Key('companion-login-button'),
             label: 'Masuk Sekarang',
+            icon: Icons.check_circle_rounded,
             palette: palette,
             variant: AccessibleButtonVariant.primary,
             onPressed: onConfirmLogin,

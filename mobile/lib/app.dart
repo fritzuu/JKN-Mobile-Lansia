@@ -13,9 +13,10 @@ import 'screens/register_wizard_screen.dart';
 import 'screens/ticket_screen.dart';
 import 'state/jkn_controller.dart';
 import 'theme/jkn_theme.dart';
+import 'widgets/elder_section_card.dart';
 import 'widgets/elder_settings_sheet.dart';
 
-/// Root Flutter Application for Mobile JKN Mode Lansia (Android Native).
+/// Root application widget connecting [JknController] state to the adaptive Material shell.
 class MobileJknLansiaApp extends StatefulWidget {
   const MobileJknLansiaApp({
     super.key,
@@ -30,8 +31,8 @@ class MobileJknLansiaApp extends StatefulWidget {
 
 class _MobileJknLansiaAppState extends State<MobileJknLansiaApp> {
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
-  bool _showRegisterWizard = false;
   bool _sheetPresented = false;
+  bool _showRegisterWizard = false;
 
   @override
   void initState() {
@@ -48,24 +49,17 @@ class _MobileJknLansiaAppState extends State<MobileJknLansiaApp> {
   void _onControllerChanged() {
     if (!mounted) return;
     if (widget.controller.isElderSettingsOpen && !_sheetPresented) {
-      _sheetPresented = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _presentElderSheet();
-      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _presentElderSheet());
     }
     setState(() {});
   }
 
   Future<void> _presentElderSheet() async {
-    final BuildContext? ctx = _navKey.currentContext;
-    if (ctx == null) {
-      _sheetPresented = false;
-      widget.controller.closeElderSettings();
-      return;
-    }
-
+    final BuildContext? navContext = _navKey.currentContext;
+    if (navContext == null || _sheetPresented) return;
+    _sheetPresented = true;
     await showModalBottomSheet<void>(
-      context: ctx,
+      context: navContext,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) {
@@ -97,6 +91,14 @@ class _MobileJknLansiaAppState extends State<MobileJknLansiaApp> {
       debugShowCheckedModeBanner: false,
       title: 'Mobile JKN — Mode Lansia',
       theme: buildJknThemeData(palette),
+      builder: (BuildContext context, Widget? child) {
+        final MediaQueryData mq = MediaQuery.of(context);
+        final double osFactor = mq.textScaler.scale(1.0).clamp(1.0, 1.15);
+        return MediaQuery(
+          data: mq.copyWith(textScaler: TextScaler.linear(osFactor)),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: _showRegisterWizard
           ? RegisterWizardScreen(
               controller: widget.controller,
@@ -132,9 +134,15 @@ class _MainGateOrShell extends StatelessWidget {
         backgroundColor: palette.background,
         body: Column(
           children: <Widget>[
+            if (controller.isSpeaking)
+              SafeArea(
+                bottom: false,
+                child: _VoicePlayingBar(controller: controller, palette: palette),
+              ),
             if (controller.bannerMessage != null)
               SafeArea(
                 bottom: false,
+                top: !controller.isSpeaking,
                 child: _InlineStatusBanner(controller: controller, palette: palette),
               ),
             Expanded(
@@ -156,10 +164,11 @@ class _MainGateOrShell extends StatelessWidget {
 
     final String resolvedHeaderTitle = inSubScreen
         ? switch (sub) {
-            SubScreen.kartu => 'Kartu Digital',
-            SubScreen.daftarAntrean => 'Antrean Online',
-            SubScreen.tiket => 'Tiket & Obat',
-            SubScreen.panduanSos => 'Bantuan & Darurat',
+            SubScreen.kartu => 'Kartu Digital JKN',
+            SubScreen.daftarAntrean => 'Antrean Dokter',
+            SubScreen.tiket =>
+              controller.ticketInitialSubTab == 1 ? 'Pengingat Obat' : 'Tiket & Obat',
+            SubScreen.panduanSos => 'Telepon Keluarga',
             SubScreen.none => 'Beranda',
           }
         : switch (controller.activeTab) {
@@ -206,78 +215,33 @@ class _MainGateOrShell extends StatelessWidget {
     }
 
     return PopScope(
-      canPop: !inSubScreen && controller.activeTab == TabRoute.beranda,
+      canPop: !inSubScreen && controller.activeTab == TabRoute.beranda && !controller.canGoBack,
       onPopInvokedWithResult: (bool didPop, _) {
         if (!didPop && (inSubScreen || controller.activeTab != TabRoute.beranda)) {
-          controller.goHome();
+          controller.goBack();
         }
       },
       child: Scaffold(
         backgroundColor: palette.background,
-        appBar: showTopHeader
-            ? AppBar(
-                backgroundColor: palette.surface,
-                surfaceTintColor: Colors.transparent,
-                centerTitle: true,
-                leadingWidth: 68,
-                leading: Padding(
-                  padding: const EdgeInsets.only(left: 12, top: 4, bottom: 4),
-                  child: Material(
-                    color: const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(14),
-                    child: InkWell(
-                      key: const Key('subscreen-back-home-button'),
-                      onTap: controller.goHome,
-                      borderRadius: BorderRadius.circular(14),
-                      child: const SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: Icon(
-                          Icons.arrow_back_rounded,
-                          color: Color(0xFF0F172A),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                title: Text(
-                  resolvedHeaderTitle,
-                  style: palette.titleStyle(18.5),
-                ),
-                actions: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.only(right: 12, top: 4, bottom: 4),
-                    child: Material(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(14),
-                      child: InkWell(
-                        key: const Key('appbar-home-button'),
-                        onTap: controller.goHome,
-                        borderRadius: BorderRadius.circular(14),
-                        child: const SizedBox(
-                          width: 48,
-                          height: 48,
-                          child: Icon(
-                            Icons.home_rounded,
-                            color: Color(0xFF0A56B3),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-                bottom: PreferredSize(
-                  preferredSize: const Size.fromHeight(1.2),
-                  child: Container(height: 1.2, color: palette.border),
-                ),
-              )
-            : null,
         body: Column(
           children: <Widget>[
-            if (controller.bannerMessage != null)
+            if (showTopHeader)
+              _ElderSubHeaderBar(
+                title: resolvedHeaderTitle,
+                palette: palette,
+                onBack: controller.goBack,
+                onHome: controller.goHome,
+              ),
+            if (controller.isSpeaking)
               SafeArea(
                 bottom: false,
                 top: !showTopHeader,
+                child: _VoicePlayingBar(controller: controller, palette: palette),
+              ),
+            if (controller.bannerMessage != null)
+              SafeArea(
+                bottom: false,
+                top: !showTopHeader && !controller.isSpeaking,
                 child: _InlineStatusBanner(controller: controller, palette: palette),
               ),
             Expanded(child: bodyWidget),
@@ -286,6 +250,133 @@ class _MainGateOrShell extends StatelessWidget {
         bottomNavigationBar: _AdaptiveBottomNav(
           controller: controller,
           palette: palette,
+        ),
+      ),
+    );
+  }
+}
+
+class _ElderSubHeaderBar extends StatelessWidget {
+  const _ElderSubHeaderBar({
+    required this.title,
+    required this.palette,
+    required this.onBack,
+    required this.onHome,
+  });
+
+  final String title;
+  final JknPalette palette;
+  final VoidCallback onBack;
+  final VoidCallback onHome;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: Border(
+          bottom: BorderSide(color: palette.border, width: palette.borderWidth),
+        ),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                runSpacing: 8,
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  ElderCompactButton(
+                    key: const Key('subscreen-back-home-button'),
+                    label: 'Kembali',
+                    icon: Icons.arrow_back_rounded,
+                    palette: palette,
+                    tone: ElderCompactTone.neutral,
+                    onPressed: onBack,
+                  ),
+                  ElderCompactButton(
+                    key: const Key('appbar-home-button'),
+                    label: 'Beranda',
+                    icon: Icons.home_rounded,
+                    palette: palette,
+                    tone: ElderCompactTone.primarySoft,
+                    onPressed: onHome,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                title,
+                style: palette.pageTitleStyle,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _VoicePlayingBar extends StatelessWidget {
+  const _VoicePlayingBar({
+    required this.controller,
+    required this.palette,
+  });
+
+  final JknController controller;
+  final JknPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: palette.surfaceSoft,
+          borderRadius: BorderRadius.circular(palette.controlRadius),
+          border: Border.all(
+            color: palette.primaryBlue,
+            width: palette.activeBorderWidth,
+          ),
+        ),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          runSpacing: 8,
+          spacing: 10,
+          children: <Widget>[
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(Icons.volume_up_rounded, color: palette.primaryBlue, size: 24),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    'Suara panduan sedang aktif',
+                    style: palette.bodyStyle(16).copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: palette.deepNavy,
+                        ),
+                  ),
+                ),
+              ],
+            ),
+            ElderCompactButton(
+              key: const Key('voice-stop-button'),
+              label: 'Hentikan Suara',
+              icon: Icons.stop_circle_rounded,
+              palette: palette,
+              tone: ElderCompactTone.amberSoft,
+              onPressed: controller.stopVoice,
+            ),
+          ],
         ),
       ),
     );
@@ -308,7 +399,7 @@ class _InlineStatusBanner extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: Material(
         color: isError ? palette.dangerRed : palette.deepNavy,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(palette.controlRadius),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Row(
@@ -316,21 +407,37 @@ class _InlineStatusBanner extends StatelessWidget {
               Icon(
                 isError ? Icons.error_outline_rounded : Icons.check_circle_rounded,
                 color: Colors.white,
+                size: 24,
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   controller.bannerMessage ?? '',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                  ),
+                  style: palette.bodyStyle(16).copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
                 ),
               ),
-              IconButton(
-                onPressed: controller.dismissBanner,
-                icon: const Icon(Icons.close_rounded, color: Colors.white),
+              const SizedBox(width: 8),
+              Semantics(
+                button: true,
+                label: 'Tutup pesan status',
+                child: TextButton(
+                  onPressed: controller.dismissBanner,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    minimumSize: Size(48, palette.compactButtonHeight),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  ),
+                  child: Text(
+                    'Tutup',
+                    style: palette.bodyStyle(16).copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
+                ),
               ),
             ],
           ),
@@ -341,8 +448,7 @@ class _InlineStatusBanner extends StatelessWidget {
 }
 
 /// Adaptive 4-Tab Bottom Navigation Bar:
-/// Renders 4 equal columns on Besar/Ekstra, and automatically expands into
-/// a spacious 2x2 grid in Jumbo scale so labels never truncate or clip.
+/// Expands into a spacious 2x2 grid in Jumbo or narrow Ekstra views so 16sp+ labels never clip.
 class _AdaptiveBottomNav extends StatelessWidget {
   const _AdaptiveBottomNav({
     required this.controller,
@@ -357,6 +463,8 @@ class _AdaptiveBottomNav extends StatelessWidget {
     final int unread = controller.unreadNotificationCount;
     final TabRoute currentTab = controller.activeTab;
     final bool inSubScreen = controller.subScreen != SubScreen.none;
+    final double width = MediaQuery.sizeOf(context).width;
+    final bool useGrid = palette.isJumbo || (palette.isEkstra && width < 400);
 
     final List<_NavSpec> items = <_NavSpec>[
       const _NavSpec(
@@ -395,7 +503,7 @@ class _AdaptiveBottomNav extends StatelessWidget {
         top: false,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          child: palette.isJumbo
+          child: useGrid
               ? Column(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
@@ -409,7 +517,7 @@ class _AdaptiveBottomNav extends StatelessWidget {
                             onTap: () => controller.selectTab(items[0].tab),
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: _NavButton(
                             spec: items[1],
@@ -420,7 +528,7 @@ class _AdaptiveBottomNav extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     Row(
                       children: <Widget>[
                         Expanded(
@@ -431,7 +539,7 @@ class _AdaptiveBottomNav extends StatelessWidget {
                             onTap: () => controller.selectTab(items[2].tab),
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: _NavButton(
                             spec: items[3],
@@ -445,16 +553,20 @@ class _AdaptiveBottomNav extends StatelessWidget {
                   ],
                 )
               : Row(
-                  children: items.map((_NavSpec spec) {
+                  children: List<Widget>.generate(items.length, (int i) {
+                    final _NavSpec spec = items[i];
                     return Expanded(
-                      child: _NavButton(
-                        spec: spec,
-                        selected: !inSubScreen && currentTab == spec.tab,
-                        palette: palette,
-                        onTap: () => controller.selectTab(spec.tab),
+                      child: Padding(
+                        padding: EdgeInsets.only(right: i == items.length - 1 ? 0 : 4),
+                        child: _NavButton(
+                          spec: spec,
+                          selected: !inSubScreen && currentTab == spec.tab,
+                          palette: palette,
+                          onTap: () => controller.selectTab(spec.tab),
+                        ),
                       ),
                     );
-                  }).toList(),
+                  }),
                 ),
         ),
       ),
@@ -494,20 +606,25 @@ class _NavButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color fg = selected ? palette.primaryBlue : palette.textSecondary;
+    final BorderRadius radius = BorderRadius.circular(palette.controlRadius);
+
     return Material(
       key: spec.key,
       color: selected ? palette.surfaceSoft : Colors.transparent,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: radius,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: radius,
         child: Container(
-          constraints: const BoxConstraints(minHeight: 56),
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          constraints: BoxConstraints(minHeight: palette.minButtonHeight),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
           decoration: selected && palette.highContrastBorders
               ? BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: palette.primaryBlue, width: 2),
+                  borderRadius: radius,
+                  border: Border.all(
+                    color: palette.primaryBlue,
+                    width: palette.activeBorderWidth,
+                  ),
                 )
               : null,
           child: Column(
@@ -520,35 +637,39 @@ class _NavButton extends StatelessWidget {
                   Icon(spec.icon, size: 26, color: fg),
                   if (spec.badgeCount > 0)
                     Positioned(
-                      right: -10,
-                      top: -4,
+                      right: -12,
+                      top: -5,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                         decoration: BoxDecoration(
                           color: palette.dangerRed,
-                          borderRadius: BorderRadius.circular(999),
+                          borderRadius: BorderRadius.circular(palette.badgeRadius),
                         ),
                         child: Text(
                           '${spec.badgeCount}',
-                          style: const TextStyle(
+                          style: palette.tabularNumberStyle(
+                            baseSize: 16,
+                            weight: FontWeight.w900,
                             color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w900,
+                          ).copyWith(
+                            fontSize: 14 * palette.fontScaleFactor.clamp(1.0, 1.15),
                           ),
                         ),
                       ),
                     ),
                 ],
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 4),
               Text(
                 spec.label,
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13 * palette.fontScaleFactor.clamp(1.0, 1.15),
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                  color: fg,
-                ),
+                maxLines: 2,
+                style: palette.bodyStyle(16).copyWith(
+                      fontSize: (14.5 * palette.fontScaleFactor.clamp(1.0, 1.15)),
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
+                      color: fg,
+                      height: 1.15,
+                    ),
               ),
             ],
           ),

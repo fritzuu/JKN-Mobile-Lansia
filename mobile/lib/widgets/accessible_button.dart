@@ -13,8 +13,8 @@ enum AccessibleButtonVariant {
 }
 
 /// High-affordance action button built for elderly users with generous hit targets,
-/// optional two-line guidance text, and adaptive high-contrast border styling.
-class AccessibleButton extends StatelessWidget {
+/// optional two-line guidance text, tremor anti-bounce protection, and unified theme tokens.
+class AccessibleButton extends StatefulWidget {
   const AccessibleButton({
     super.key,
     required this.label,
@@ -37,8 +37,32 @@ class AccessibleButton extends StatelessWidget {
   final double? minHeight;
 
   @override
+  State<AccessibleButton> createState() => _AccessibleButtonState();
+}
+
+class _AccessibleButtonState extends State<AccessibleButton> {
+  DateTime? _lastTapAt;
+
+  void _handleTap() {
+    final VoidCallback? callback = widget.onPressed;
+    if (callback == null) {
+      return;
+    }
+    if (widget.palette.largeTouchSpacing) {
+      final DateTime now = DateTime.now();
+      if (_lastTapAt != null &&
+          now.difference(_lastTapAt!) < const Duration(milliseconds: 350)) {
+        return;
+      }
+      _lastTapAt = now;
+    }
+    callback();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final (Color bg, Color fg, Color borderColor) = switch (variant) {
+    final JknPalette palette = widget.palette;
+    final (Color bg, Color fg, Color borderColor) = switch (widget.variant) {
       AccessibleButtonVariant.primary => (
           palette.primaryBlue,
           Colors.white,
@@ -76,59 +100,58 @@ class AccessibleButton extends StatelessWidget {
         ),
     };
 
-    final double resolvedMinHeight = minHeight ?? palette.minButtonHeight;
-    final bool disabled = onPressed == null;
+    final double resolvedMinHeight = widget.minHeight ?? palette.minButtonHeight;
+    final bool disabled = widget.onPressed == null;
+    final BorderRadius radius = BorderRadius.circular(palette.controlRadius);
 
     final Widget buttonContent = Container(
       constraints: BoxConstraints(minHeight: resolvedMinHeight),
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       decoration: BoxDecoration(
         color: disabled ? bg.withValues(alpha: 0.45) : bg,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: radius,
         border: Border.all(
           color: disabled ? borderColor.withValues(alpha: 0.45) : borderColor,
-          width: variant == AccessibleButtonVariant.secondary ||
-                  variant == AccessibleButtonVariant.dangerOutline ||
-                  palette.highContrastBorders
-              ? palette.borderWidth
-              : 1.5,
+          width: palette.borderWidth,
         ),
       ),
       child: Row(
-        mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
+        mainAxisSize: widget.fullWidth ? MainAxisSize.max : MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
-          if (icon != null) ...<Widget>[
-            Icon(icon, size: 22 * palette.fontScaleFactor.clamp(1.0, 1.25), color: fg),
+          if (widget.icon != null) ...<Widget>[
+            Icon(
+              widget.icon,
+              size: 22 * palette.fontScaleFactor.clamp(1.0, 1.25),
+              color: fg,
+            ),
             const SizedBox(width: 10),
           ],
           Flexible(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment:
-                  subtitle != null ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+                  widget.subtitle != null ? CrossAxisAlignment.start : CrossAxisAlignment.center,
               children: <Widget>[
                 Text(
-                  label,
-                  textAlign: subtitle != null ? TextAlign.left : TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 16 * palette.fontScaleFactor,
-                    fontWeight: FontWeight.w800,
-                    color: fg,
-                    height: 1.25,
-                  ),
+                  widget.label,
+                  textAlign: widget.subtitle != null ? TextAlign.left : TextAlign.center,
+                  style: palette.bodyStyle(16).copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: fg,
+                        height: 1.25,
+                      ),
                 ),
-                if (subtitle != null && subtitle!.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 2),
+                if (widget.subtitle != null && widget.subtitle!.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 3),
                   Text(
-                    subtitle!,
+                    widget.subtitle!,
                     textAlign: TextAlign.left,
-                    style: TextStyle(
-                      fontSize: 13.5 * palette.fontScaleFactor,
-                      fontWeight: FontWeight.w600,
-                      color: fg.withValues(alpha: 0.9),
-                      height: 1.3,
-                    ),
+                    style: palette.mutedStyle(16).copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: fg == Colors.white ? const Color(0xFFF1F5F9) : palette.textSecondary,
+                          height: 1.3,
+                        ),
                   ),
                 ],
               ],
@@ -138,14 +161,20 @@ class AccessibleButton extends StatelessWidget {
       ),
     );
 
-    return SizedBox(
-      width: fullWidth ? double.infinity : null,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: BorderRadius.circular(18),
-          child: buttonContent,
+    return Semantics(
+      button: true,
+      enabled: !disabled,
+      label: widget.subtitle != null ? '${widget.label}. ${widget.subtitle}' : widget.label,
+      child: SizedBox(
+        width: widget.fullWidth ? double.infinity : null,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: radius,
+          child: InkWell(
+            onTap: disabled ? null : _handleTap,
+            borderRadius: radius,
+            child: buttonContent,
+          ),
         ),
       ),
     );
