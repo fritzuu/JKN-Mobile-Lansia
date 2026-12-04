@@ -1,12 +1,15 @@
 import { ArrowLeft } from 'lucide-react';
 import type { useQueueBooking } from '../../hooks/useQueueBooking.ts';
-import type { VoicePrompt } from '../../schemas/jknSchemas.ts';
+import type { FacilityOption, Patient, VoicePrompt } from '../../schemas/jknSchemas.ts';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
 import { WizardStepOne } from './WizardStepOne.tsx';
 import { WizardStepTwo } from './WizardStepTwo.tsx';
 
 interface QueueWizardScreenProps {
   isEkstra: boolean;
+  isCustomAccount: boolean;
+  familyMembers: readonly Patient[];
+  facilityOptions: readonly FacilityOption[];
   step: 1 | 2;
   booking: ReturnType<typeof useQueueBooking>;
   onStepChange: (nextStep: 1 | 2) => void;
@@ -17,6 +20,9 @@ interface QueueWizardScreenProps {
 
 export function QueueWizardScreen({
   isEkstra,
+  isCustomAccount,
+  familyMembers,
+  facilityOptions,
   step,
   booking,
   onStepChange,
@@ -30,15 +36,23 @@ export function QueueWizardScreen({
   const handleGoToConfirm = () => {
     onStepChange(2);
     onSpeak({
-      clipId: selectedFacility?.jenis === 'fkrtl' ? 'wizard-step-2-rs' : 'wizard-step-2-klinik',
-      text: `Langkah 2 dari 2. Periksa ringkasan pendaftaran Anda untuk ${selectedPatient?.nama ?? ''} di ${selectedFacility?.namaFasilitas ?? ''}.`,
+      clipId: isCustomAccount
+        ? undefined
+        : selectedFacility?.jenis === 'fkrtl'
+          ? 'wizard-step-2-rs'
+          : 'wizard-step-2-klinik',
+      text: `Langkah 2 dari 2. Periksa ringkasan pendaftaran Anda untuk ${selectedPatient.nama} di ${selectedFacility?.namaFasilitas ?? ''}.`,
     });
   };
 
   const handleFinalConfirm = () => {
     const ticket = confirmBooking();
     onSpeak({
-      clipId: ticket.jenis === 'fkrtl' ? 'ticket-created-rs' : 'ticket-created-klinik',
+      clipId: isCustomAccount
+        ? undefined
+        : ticket.jenis === 'fkrtl'
+          ? 'ticket-created-rs'
+          : 'ticket-created-klinik',
       text: `Tiket antrean berhasil dibuat. Nomor antrean Anda ${ticket.nomorAntrean} di ${ticket.namaFasilitas}.`,
     });
     onComplete();
@@ -46,7 +60,7 @@ export function QueueWizardScreen({
 
   return (
     <section aria-label="Pendaftaran Antrean 2 Langkah" className="space-y-4">
-      <div className="rounded-3xl bg-white border-2 border-[#CBD5E1] p-4 space-y-3">
+      <div className="rounded-3xl bg-[#FFFFFF] border-2 border-[#CBD5E1] p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <StatusBadge
             tone="terjadwal"
@@ -56,7 +70,7 @@ export function QueueWizardScreen({
           <button
             type="button"
             onClick={step === 2 ? () => { onStepChange(1); } : onCancelWizard}
-            className="min-h-[48px] px-3.5 py-2 rounded-xl border-2 border-[#0F172A] bg-white text-[#0F172A] font-extrabold text-[16px] flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[48px] px-3.5 py-2 rounded-xl border-2 border-[#0F172A] bg-[#FFFFFF] text-[#0F172A] font-extrabold text-[16px] flex items-center gap-1.5 cursor-pointer"
           >
             <ArrowLeft className="w-5 h-5" aria-hidden="true" />
             <span>Kembali</span>
@@ -68,9 +82,9 @@ export function QueueWizardScreen({
         </h1>
 
         <div className="grid grid-cols-2 gap-2" aria-hidden="true">
-          <div className="h-3 rounded-full bg-[#03543F]" />
+          <div className="h-3 rounded-full bg-[#0A56B3]" />
           <div
-            className={`h-3 rounded-full ${step === 2 ? 'bg-[#03543F]' : 'bg-[#CBD5E1]'}`}
+            className={`h-3 rounded-full ${step === 2 ? 'bg-[#0A56B3]' : 'bg-[#CBD5E1]'}`}
           />
         </div>
       </div>
@@ -78,6 +92,8 @@ export function QueueWizardScreen({
       {step === 1 ? (
         <WizardStepOne
           isEkstra={isEkstra}
+          familyMembers={familyMembers}
+          facilityOptions={facilityOptions}
           booking={booking}
           onNext={handleGoToConfirm}
         />

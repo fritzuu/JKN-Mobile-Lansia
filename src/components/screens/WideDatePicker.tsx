@@ -31,12 +31,12 @@ export function WideDatePicker({
         <button
           type="button"
           onClick={onClose}
-          className="min-h-[52px] px-3.5 py-2 rounded-xl border-2 border-[#0F172A] bg-white text-[#0F172A] font-extrabold text-[15px] flex items-center gap-1.5 cursor-pointer"
+          className="min-h-[52px] px-3.5 py-2 rounded-xl border-2 border-[#0F172A] bg-[#FFFFFF] text-[#0F172A] font-extrabold text-[15px] flex items-center gap-1.5 cursor-pointer"
         >
           <ArrowLeft className="w-5 h-5" aria-hidden="true" />
           <span>Pilihan Cepat</span>
         </button>
-        <span className="text-[15px] font-extrabold text-[#0A4D8C]">
+        <span className="text-[15px] font-extrabold text-[#0A56B3]">
           {WEEK_LABELS[weekOffset]}
         </span>
       </div>
@@ -51,8 +51,8 @@ export function WideDatePicker({
           }}
           className={`min-h-[56px] rounded-2xl border-2 px-3 py-2 font-extrabold text-[15px] flex items-center justify-center gap-1.5 ${
             weekOffset <= 0
-              ? 'border-[#CBD5E1] bg-[#F1F5F9] text-[#64748B] cursor-not-allowed'
-              : 'border-[#0F172A] bg-white text-[#0F172A] cursor-pointer hover:bg-[#F1F5F9]'
+              ? 'border-[#CBD5E1] bg-[#F8FAFC] text-[#CBD5E1] cursor-not-allowed'
+              : 'border-[#0F172A] bg-[#FFFFFF] text-[#0F172A] cursor-pointer hover:bg-[#F8FAFC]'
           }`}
         >
           <ArrowLeft className="w-5 h-5 shrink-0" aria-hidden="true" />
@@ -67,8 +67,8 @@ export function WideDatePicker({
           }}
           className={`min-h-[56px] rounded-2xl border-2 px-3 py-2 font-extrabold text-[15px] flex items-center justify-center gap-1.5 ${
             weekOffset >= MAX_WEEK_OFFSET
-              ? 'border-[#CBD5E1] bg-[#F1F5F9] text-[#64748B] cursor-not-allowed'
-              : 'border-[#0A4D8C] bg-[#EFF6FF] text-[#0A4D8C] cursor-pointer hover:bg-[#DBEAFE]'
+              ? 'border-[#CBD5E1] bg-[#F8FAFC] text-[#CBD5E1] cursor-not-allowed'
+              : 'border-[#0A56B3] bg-[#EFF6FF] text-[#0A56B3] cursor-pointer hover:bg-[#DBEAFE]'
           }`}
         >
           <span>Minggu Depan</span>
@@ -92,17 +92,21 @@ export function WideDatePicker({
               aria-pressed={chosen}
               className={`w-full min-h-[60px] rounded-2xl border-2 px-4 py-3 text-left flex items-center justify-between gap-3 ${
                 !day.tersedia
-                  ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#991B1B] opacity-80 cursor-not-allowed'
+                  ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#991B1B] opacity-85 cursor-not-allowed'
                   : chosen
-                    ? 'bg-[#0A4D8C] border-[#073766] text-white cursor-pointer'
-                    : 'bg-[#FAF9F2] border-[#0F172A] text-[#0F172A] cursor-pointer hover:bg-[#E2E8F0]'
+                    ? 'bg-[#0A56B3] border-[#08428A] text-white cursor-pointer'
+                    : 'bg-[#F8FAFC] border-[#CBD5E1] text-[#0F172A] cursor-pointer hover:bg-[#EFF6FF]'
               }`}
             >
               <div>
                 <span className={`block ${bodySize} font-extrabold`}>{day.label}</span>
                 <span
                   className={`block text-[15px] ${
-                    chosen ? 'text-white/90' : !day.tersedia ? 'text-[#991B1B]' : 'text-[#03543F] font-bold'
+                    chosen
+                      ? 'text-white/95'
+                      : !day.tersedia
+                        ? 'text-[#B91C1C] font-bold'
+                        : 'text-[#0A56B3] font-bold'
                   }`}
                 >
                   {day.alasanTutup ?? 'Jadwal Praktik Buka'}

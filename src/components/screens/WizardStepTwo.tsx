@@ -20,7 +20,7 @@ export function WizardStepTwo({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-3xl bg-white border-2 border-[#0F172A] p-5 space-y-4">
+      <div className="rounded-3xl bg-[#FFFFFF] border-2 border-[#0F172A] p-5 space-y-4">
         <h2 className={`${isEkstra ? 'text-[23px]' : 'text-[20px]'} font-extrabold text-[#0F172A]`}>
           Ringkasan Rencana Berobat Anda:
         </h2>
@@ -29,12 +29,12 @@ export function WizardStepTwo({
           <div className="pt-1">
             <dt className="text-[15px] font-bold text-[#334155]">Nama Pasien</dt>
             <dd className={`${bodySize} font-extrabold text-[#0F172A]`}>
-              {selectedPatient?.sapaan}
+              {selectedPatient.sapaan}
             </dd>
           </div>
           <div className="pt-3">
             <dt className="text-[15px] font-bold text-[#334155]">Tujuan Berobat</dt>
-            <dd className={`${bodySize} font-extrabold text-[#03543F]`}>
+            <dd className={`${bodySize} font-extrabold text-[#0A56B3]`}>
               {selectedFacility?.namaFasilitas}
             </dd>
             <dd className="text-[16px] font-semibold text-[#334155]">
@@ -46,7 +46,7 @@ export function WizardStepTwo({
             <dd className={`${bodySize} font-extrabold text-[#0F172A]`}>
               {selectedDay.tanggalLengkap}
             </dd>
-            <dd className="text-[17px] font-bold text-[#0A4D8C]">{draft.sesiJam}</dd>
+            <dd className="text-[17px] font-bold text-[#0A56B3]">{draft.sesiJam}</dd>
           </div>
           <div className="pt-3">
             <dt className="text-[15px] font-bold text-[#334155]">Keperluan</dt>
@@ -55,7 +55,7 @@ export function WizardStepTwo({
         </dl>
       </div>
 
-      <div className="rounded-2xl bg-[#ECFDF5] border-2 border-[#03543F] p-4 flex items-start gap-3">
+      <div className="rounded-2xl bg-[#E6F4EE] border-2 border-[#03543F] p-4 flex items-start gap-3">
         <ShieldCheck className="w-7 h-7 text-[#03543F] shrink-0 mt-0.5" aria-hidden="true" />
         <p className={`${isEkstra ? 'text-[19px]' : 'text-[17px]'} font-bold text-[#03543F] leading-snug`}>
           Tenang, mengambil antrean AMAN dan tidak membatalkan rujukan atau kartu BPJS Anda.
