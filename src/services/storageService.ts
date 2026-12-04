@@ -1,18 +1,28 @@
 import { z } from 'zod';
+import { createDefaultAccountState } from '../data/mockPatientData.ts';
 import {
+  AccountStateSchema,
   ElderPrefsSchema,
   QueueTicketSchema,
+  type AccountState,
   type ElderPrefs,
   type QueueTicket,
 } from '../schemas/jknSchemas.ts';
 
-const PREFS_KEY = 'jkn-lansia-prefs-v1';
+const PREFS_KEY = 'jkn-lansia-prefs-v2';
 const TICKET_KEY = 'jkn-lansia-ticket-v2';
+const ACCOUNT_KEY = 'jkn-lansia-account-v1';
 
 export const DEFAULT_ELDER_PREFS: ElderPrefs = {
   textScale: 'besar',
+  activePreset: 'standar',
+  warmAntiGlare: false,
+  highContrastBorders: false,
+  largeTouchSpacing: false,
+  reduceMotion: false,
   autoVoice: false,
-  isAuthenticated: true,
+  tactileFeedback: true,
+  isAuthenticated: false,
   lastAuthMode: 'pin',
 };
 
@@ -29,7 +39,11 @@ function readValidatedJson<T>(key: string, schema: z.ZodType<T>): T | null {
 }
 
 export function loadElderPrefs(): ElderPrefs {
-  return readValidatedJson(PREFS_KEY, ElderPrefsSchema) ?? DEFAULT_ELDER_PREFS;
+  return (
+    readValidatedJson(PREFS_KEY, ElderPrefsSchema) ??
+    readValidatedJson('jkn-lansia-prefs-v1', ElderPrefsSchema) ??
+    DEFAULT_ELDER_PREFS
+  );
 }
 
 export function saveElderPrefs(prefs: ElderPrefs): void {
@@ -53,6 +67,19 @@ export function saveActiveTicket(ticket: QueueTicket | null): void {
     }
     const valid = QueueTicketSchema.parse(ticket);
     window.localStorage.setItem(TICKET_KEY, JSON.stringify(valid));
+  } catch {
+    // Storage quota or unavailable storage should not crash elderly UI.
+  }
+}
+
+export function loadAccountState(): AccountState {
+  return readValidatedJson(ACCOUNT_KEY, AccountStateSchema) ?? createDefaultAccountState();
+}
+
+export function saveAccountState(account: AccountState): void {
+  try {
+    const valid = AccountStateSchema.parse(account);
+    window.localStorage.setItem(ACCOUNT_KEY, JSON.stringify(valid));
   } catch {
     // Storage quota or unavailable storage should not crash elderly UI.
   }

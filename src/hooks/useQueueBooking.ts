@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  FACILITY_OPTIONS,
-  FAMILY_MEMBERS,
   SYMPTOM_CHIPS,
   buildDayOptions,
   findDayOptionById,
@@ -9,6 +7,7 @@ import {
 import {
   QueueTicketSchema,
   type FacilityOption,
+  type Patient,
   type QueueStatusStep,
   type QueueTicket,
 } from '../schemas/jknSchemas.ts';
@@ -28,16 +27,18 @@ function estimateArrivalTime(sesiJam: string): string {
   return '16:25 WIB';
 }
 
-function createInitialDraft(): BookingDraft {
-  const defaultFacility = FACILITY_OPTIONS[0];
-  const defaultPatient = FAMILY_MEMBERS[0];
-  if (!defaultFacility || !defaultPatient) {
-    throw new Error('Data awal pasien atau fasilitas tidak tersedia.');
+function createInitialDraft(
+  activeProfile: Patient,
+  facilities: readonly FacilityOption[],
+): BookingDraft {
+  const defaultFacility = facilities[0];
+  if (!defaultFacility) {
+    throw new Error('Data fasilitas tidak tersedia.');
   }
   const dayOptions = buildDayOptions(defaultFacility.hariIniTutup);
   const firstAvailableDay = dayOptions.find((d) => d.tersedia) ?? dayOptions[1];
   return {
-    pasienId: defaultPatient.id,
+    pasienId: activeProfile.id,
     facilityId: defaultFacility.id,
     dayId: firstAvailableDay?.id ?? 'besok',
     sesiJam: defaultFacility.jamBuka[0] ?? 'Pagi (08:00 - 11:00)',
@@ -45,18 +46,24 @@ function createInitialDraft(): BookingDraft {
   };
 }
 
-export function useQueueBooking() {
+export function useQueueBooking(
+  activeProfile: Patient,
+  familyMembers: readonly Patient[],
+  facilityOptions: readonly FacilityOption[],
+) {
   const [activeTicket, setActiveTicket] = useState<QueueTicket | null>(() => loadActiveTicket());
-  const [draft, setDraft] = useState<BookingDraft>(() => createInitialDraft());
+  const [draft, setDraft] = useState<BookingDraft>(() =>
+    createInitialDraft(activeProfile, facilityOptions),
+  );
 
   useEffect(() => {
     saveActiveTicket(activeTicket);
   }, [activeTicket]);
 
   const selectedPatient =
-    FAMILY_MEMBERS.find((member) => member.id === draft.pasienId) ?? FAMILY_MEMBERS[0];
+    familyMembers.find((member) => member.id === draft.pasienId) ?? activeProfile;
   const selectedFacility: FacilityOption | undefined =
-    FACILITY_OPTIONS.find((fac) => fac.id === draft.facilityId) ?? FACILITY_OPTIONS[0];
+    facilityOptions.find((fac) => fac.id === draft.facilityId) ?? facilityOptions[0];
   const dayOptions = buildDayOptions(selectedFacility?.hariIniTutup ?? false);
   const selectedDay = findDayOptionById(draft.dayId, selectedFacility?.hariIniTutup ?? false);
 
@@ -64,18 +71,21 @@ export function useQueueBooking() {
     setDraft((prev) => ({ ...prev, pasienId }));
   }, []);
 
-  const selectFacility = useCallback((facilityId: string) => {
-    const fac = FACILITY_OPTIONS.find((item) => item.id === facilityId);
-    if (!fac) return;
-    const days = buildDayOptions(fac.hariIniTutup);
-    const validDay = days.find((day) => day.tersedia) ?? days[1];
-    setDraft((prev) => ({
-      ...prev,
-      facilityId,
-      dayId: validDay?.id ?? 'besok',
-      sesiJam: fac.jamBuka[0] ?? prev.sesiJam,
-    }));
-  }, []);
+  const selectFacility = useCallback(
+    (facilityId: string) => {
+      const fac = facilityOptions.find((item) => item.id === facilityId);
+      if (!fac) return;
+      const days = buildDayOptions(fac.hariIniTutup);
+      const validDay = days.find((day) => day.tersedia) ?? days[1];
+      setDraft((prev) => ({
+        ...prev,
+        facilityId,
+        dayId: validDay?.id ?? 'besok',
+        sesiJam: fac.jamBuka[0] ?? prev.sesiJam,
+      }));
+    },
+    [facilityOptions],
+  );
 
   const selectDay = useCallback((dayId: string) => {
     setDraft((prev) => ({ ...prev, dayId }));
@@ -90,7 +100,7 @@ export function useQueueBooking() {
   }, []);
 
   const confirmBooking = useCallback((): QueueTicket => {
-    if (!selectedPatient || !selectedFacility) {
+    if (!selectedFacility) {
       throw new Error('Data pendaftaran belum lengkap.');
     }
     const isHospital = selectedFacility.jenis === 'fkrtl';
@@ -131,8 +141,8 @@ export function useQueueBooking() {
   }, []);
 
   const resetDraft = useCallback(() => {
-    setDraft(createInitialDraft());
-  }, []);
+    setDraft(createInitialDraft(activeProfile, facilityOptions));
+  }, [activeProfile, facilityOptions]);
 
   return {
     activeTicket,

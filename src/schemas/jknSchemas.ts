@@ -1,13 +1,25 @@
 import { z } from 'zod';
 
-export const TextScaleSchema = z.enum(['besar', 'ekstra']);
+export const TextScaleSchema = z.enum(['besar', 'ekstra', 'jumbo']);
 export type TextScale = z.infer<typeof TextScaleSchema>;
 
-export const TabRouteSchema = z.enum(['beranda', 'tiket', 'kartu', 'bantuan']);
+export const AccessibilityPresetSchema = z.enum([
+  'standar',
+  'buram',
+  'silau',
+  'kontras',
+  'tremor',
+]);
+export type AccessibilityPreset = z.infer<typeof AccessibilityPresetSchema>;
+
+export const TabRouteSchema = z.enum(['beranda', 'menu', 'notifikasi', 'profil']);
 export type TabRoute = z.infer<typeof TabRouteSchema>;
 
 export const AuthModeSchema = z.enum(['pin', 'biometrik', 'pendamping']);
 export type AuthMode = z.infer<typeof AuthModeSchema>;
+
+export const RegistrationHelperSchema = z.enum(['keluarga', 'petugas', 'mandiri']);
+export type RegistrationHelper = z.infer<typeof RegistrationHelperSchema>;
 
 export const VoiceClipIdSchema = z.enum([
   'voice-enabled',
@@ -41,28 +53,66 @@ export const VoiceClipIdSchema = z.enum([
 export type VoiceClipId = z.infer<typeof VoiceClipIdSchema>;
 
 export interface VoicePrompt {
-  clipId: VoiceClipId;
+  clipId?: VoiceClipId;
   text: string;
+  forceDynamicTts?: boolean;
 }
 
 export const PatientSchema = z.object({
   id: z.string().min(1),
-  nama: z.string().min(1),
-  sapaan: z.string().min(1),
-  nomorKartu: z.string().min(10),
-  nik: z.string().length(16),
+  nama: z.string().min(2),
+  sapaan: z.string().min(2),
+  nomorKartu: z.string().regex(/^\d{13}$/, 'Nomor kartu BPJS harus 13 angka'),
+  nik: z.string().regex(/^\d{16}$/, 'NIK harus 16 angka'),
   tanggalLahir: z.string().min(1),
-  usiaTahun: z.number().int().positive(),
-  alamat: z.string().min(1),
-  faskesPertama: z.string().min(1),
-  alamatFaskes: z.string().min(1),
-  teleponFaskes: z.string().min(1),
+  usiaTahun: z.number().int().min(1).max(120),
+  alamat: z.string().min(3),
+  faskesPertama: z.string().min(2),
+  alamatFaskes: z.string().min(2),
+  teleponFaskes: z.string().min(6),
   statusAktif: z.boolean(),
   kelasRawat: z.string().min(1),
-  namaPendamping: z.string().min(1),
-  teleponPendamping: z.string().min(1),
+  namaPendamping: z.string().min(2),
+  teleponPendamping: z.string().min(6),
 });
 export type Patient = z.infer<typeof PatientSchema>;
+
+export const EmergencyContactSchema = z.object({
+  id: z.string().min(1),
+  nama: z.string().min(2, 'Nama kontak minimal 2 huruf'),
+  hubungan: z.string().min(2, 'Pilih atau isi hubungan keluarga'),
+  nomorHp: z.string().regex(/^[0-9+\-\s]{8,16}$/, 'Masukkan nomor HP yang valid (8–16 angka)'),
+  utama: z.boolean(),
+});
+export type EmergencyContact = z.infer<typeof EmergencyContactSchema>;
+
+export const MedicationItemSchema = z.object({
+  id: z.string().min(1),
+  namaObat: z.string().min(2, 'Nama obat wajib diisi'),
+  dosis: z.string().min(1, 'Dosis wajib diisi'),
+  jadwal: z.enum(['Pagi', 'Siang', 'Malam']),
+  sudahDiminum: z.boolean(),
+});
+export type MedicationItem = z.infer<typeof MedicationItemSchema>;
+
+export const VisitHistoryItemSchema = z.object({
+  id: z.string().min(1),
+  tanggal: z.string().min(1),
+  namaFasilitas: z.string().min(1),
+  poli: z.string().min(1),
+  dokter: z.string().min(1),
+  diagnosaRingkas: z.string().min(1),
+  resepObat: z.string().min(1),
+});
+export type VisitHistoryItem = z.infer<typeof VisitHistoryItemSchema>;
+
+export const ScreeningResultSchema = z.object({
+  tanggalLabel: z.string().min(1),
+  kategori: z.enum(['Rendah', 'Sedang', 'Perlu Periksa Dokter']),
+  ringkasan: z.string().min(1),
+  saran: z.string().min(1),
+});
+export type ScreeningResult = z.infer<typeof ScreeningResultSchema>;
 
 export const FacilityTypeSchema = z.enum(['fkrtl', 'fktp']);
 export type FacilityType = z.infer<typeof FacilityTypeSchema>;
@@ -117,9 +167,28 @@ export type QueueTicket = z.infer<typeof QueueTicketSchema>;
 
 export const ElderPrefsSchema = z.object({
   textScale: TextScaleSchema,
+  activePreset: AccessibilityPresetSchema.default('standar'),
+  warmAntiGlare: z.boolean().default(false),
+  highContrastBorders: z.boolean().default(false),
+  largeTouchSpacing: z.boolean().default(false),
+  reduceMotion: z.boolean().default(false),
   autoVoice: z.boolean(),
+  tactileFeedback: z.boolean().default(true),
   isAuthenticated: z.boolean(),
   lastAuthMode: AuthModeSchema,
   preferredVoiceURI: z.string().optional(),
 });
 export type ElderPrefs = z.infer<typeof ElderPrefsSchema>;
+
+export const AccountStateSchema = z.object({
+  activeProfile: PatientSchema,
+  familyMembers: z.array(PatientSchema).min(1),
+  pinCode: z.string().regex(/^\d{6}$/, 'PIN harus 6 angka'),
+  helperRole: RegistrationHelperSchema,
+  isCustomAccount: z.boolean(),
+  emergencyContacts: z.array(EmergencyContactSchema),
+  medications: z.array(MedicationItemSchema),
+  visitHistory: z.array(VisitHistoryItemSchema),
+  lastScreening: ScreeningResultSchema.nullable(),
+});
+export type AccountState = z.infer<typeof AccountStateSchema>;

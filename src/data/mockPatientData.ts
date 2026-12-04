@@ -1,9 +1,17 @@
 import {
+  AccountStateSchema,
+  EmergencyContactSchema,
   FacilityOptionSchema,
+  MedicationItemSchema,
   PatientSchema,
+  VisitHistoryItemSchema,
+  type AccountState,
   type DayOption,
+  type EmergencyContact,
   type FacilityOption,
+  type MedicationItem,
   type Patient,
+  type VisitHistoryItem,
   type VoiceClipId,
 } from '../schemas/jknSchemas.ts';
 
@@ -46,32 +54,174 @@ export const FAMILY_MEMBERS: readonly Patient[] = [
   }),
 ];
 
-export const FACILITY_OPTIONS: readonly FacilityOption[] = [
-  FacilityOptionSchema.parse({
-    id: 'fac-rs-oen',
-    jenis: 'fkrtl',
-    judulSederhana: 'Kontrol Dokter Saraf (Rumah Sakit Rujukan)',
-    subjudulJargonLama: 'Menggantikan: FKRTL / Poli Subspesialis',
-    namaFasilitas: 'RS DR. OEN SOLO BARU',
-    namaPoli: 'Poli Saraf — Kontrol Rutin',
-    alamat: 'Jl. Kompleks Perumahan Solo Baru, Sukoharjo',
-    nomorRujukan: '0151R0081126K000412',
-    berlakuSampai: '23 Desember 2026',
-    hariIniTutup: false,
-    jamBuka: ['Pagi (08:00 - 11:00)', 'Siang (13:00 - 15:00)'],
+export interface FktpDirectoryItem {
+  id: string;
+  nama: string;
+  alamat: string;
+  telepon: string;
+}
+
+export const FKTP_CHOICES: readonly FktpDirectoryItem[] = [
+  {
+    id: 'fktp-salman',
+    nama: 'DR. SALMAN AL FARIS',
+    alamat: 'TANGKIL BARU',
+    telepon: '0812-29040202',
+  },
+  {
+    id: 'fktp-puskesmas-baki',
+    nama: 'PUSKESMAS BAKI',
+    alamat: 'JL. RAYA BAKI NO. 5, SUKOHARJO',
+    telepon: '0271-621004',
+  },
+  {
+    id: 'fktp-klinik-sentosa',
+    nama: 'KLINIK PRATAMA SEHAT SENTOSA',
+    alamat: 'JL. SLAMET RIYADI NO. 88, SOLO BARU',
+    telepon: '0271-672119',
+  },
+];
+
+export function buildFacilitiesForPatient(patient: Patient): readonly FacilityOption[] {
+  return [
+    FacilityOptionSchema.parse({
+      id: 'fac-rs-oen',
+      jenis: 'fkrtl',
+      judulSederhana: 'Kontrol Dokter Saraf (Rumah Sakit Rujukan)',
+      subjudulJargonLama: 'Menggantikan: FKRTL / Poli Subspesialis',
+      namaFasilitas: 'RS DR. OEN SOLO BARU',
+      namaPoli: 'Poli Saraf — Kontrol Rutin',
+      alamat: 'Jl. Kompleks Perumahan Solo Baru, Sukoharjo',
+      nomorRujukan: '0151R0081126K000412',
+      berlakuSampai: '23 Desember 2026',
+      hariIniTutup: false,
+      jamBuka: ['Pagi (08:00 - 11:00)', 'Siang (13:00 - 15:00)'],
+    }),
+    FacilityOptionSchema.parse({
+      id: 'fac-dr-salman',
+      jenis: 'fktp',
+      judulSederhana: 'Dokter Keluarga / Klinik Utama',
+      subjudulJargonLama: 'Menggantikan: FKTP / Fasilitas Kesehatan Tingkat Pertama',
+      namaFasilitas: patient.faskesPertama,
+      namaPoli: 'Dokter Umum — Pemeriksaan & Resep',
+      alamat: `${patient.alamatFaskes} • Telp: ${patient.teleponFaskes}`,
+      hariIniTutup: true,
+      jamBuka: ['Pagi (08:00 - 11:30)', 'Sore (16:00 - 19:00)'],
+    }),
+  ];
+}
+
+export const FACILITY_OPTIONS: readonly FacilityOption[] = buildFacilitiesForPatient(PATIENT_DATA);
+
+export const DEFAULT_EMERGENCY_CONTACTS: readonly EmergencyContact[] = [
+  EmergencyContactSchema.parse({
+    id: 'ec-ibu-sari',
+    nama: 'Ibu Sari',
+    hubungan: 'Anak',
+    nomorHp: '0812-3456-7890',
+    utama: true,
   }),
-  FacilityOptionSchema.parse({
-    id: 'fac-dr-salman',
-    jenis: 'fktp',
-    judulSederhana: 'Dokter Keluarga / Klinik Utama',
-    subjudulJargonLama: 'Menggantikan: FKTP / Fasilitas Kesehatan Tingkat Pertama',
-    namaFasilitas: 'DR. SALMAN AL FARIS',
-    namaPoli: 'Dokter Umum — Pemeriksaan & Resep',
-    alamat: 'Tangkil Baru • Telp: 0812-29040202',
-    hariIniTutup: true,
-    jamBuka: ['Pagi (08:00 - 11:30)', 'Sore (16:00 - 19:00)'],
+  EmergencyContactSchema.parse({
+    id: 'ec-pak-rt',
+    nama: 'Bapak Hendra',
+    hubungan: 'Tetangga / Ketua RT',
+    nomorHp: '0813-2244-5566',
+    utama: false,
   }),
 ];
+
+export const DEFAULT_MEDICATIONS: readonly MedicationItem[] = [
+  MedicationItemSchema.parse({
+    id: 'med-amlodipine',
+    namaObat: 'Amlodipine (Tekanan Darah)',
+    dosis: '1 Tablet (5 mg) sesudah makan',
+    jadwal: 'Pagi',
+    sudahDiminum: false,
+  }),
+  MedicationItemSchema.parse({
+    id: 'med-metformin',
+    namaObat: 'Metformin (Gula Darah)',
+    dosis: '1 Tablet (500 mg) bersama makan',
+    jadwal: 'Siang',
+    sudahDiminum: false,
+  }),
+  MedicationItemSchema.parse({
+    id: 'med-vitb',
+    namaObat: 'Vitamin B Kompleks Saraf',
+    dosis: '1 Tablet sebelum tidur',
+    jadwal: 'Malam',
+    sudahDiminum: false,
+  }),
+];
+
+export const DEFAULT_VISIT_HISTORY: readonly VisitHistoryItem[] = [
+  VisitHistoryItemSchema.parse({
+    id: 'visit-1',
+    tanggal: '12 November 2026',
+    namaFasilitas: 'RS DR. OEN SOLO BARU',
+    poli: 'Poli Saraf',
+    dokter: 'dr. Hendro Wijaya, Sp.N',
+    diagnosaRingkas: 'Kontrol rutin saraf & tekanan darah stabil',
+    resepObat: 'Amlodipine 5mg (30 tablet), Vitamin B1/B6/B12',
+  }),
+  VisitHistoryItemSchema.parse({
+    id: 'visit-2',
+    tanggal: '28 Oktober 2026',
+    namaFasilitas: 'DR. SALMAN AL FARIS',
+    poli: 'Dokter Umum',
+    dokter: 'dr. Salman Al Faris',
+    diagnosaRingkas: 'Perpanjangan surat rujukan kontrol RS & cek gula darah',
+    resepObat: 'Metformin 500mg (30 tablet)',
+  }),
+];
+
+export interface CoveredMedicineInfo {
+  id: string;
+  nama: string;
+  kegunaan: string;
+  catatan: string;
+}
+
+export const COVERED_MEDICINES: readonly CoveredMedicineInfo[] = [
+  {
+    id: 'cov-1',
+    nama: 'Amlodipine 5 mg / 10 mg',
+    kegunaan: 'Obat penurun tekanan darah tinggi (Hipertensi)',
+    catatan: 'Ditanggung penuh BPJS (Program Rujuk Balik / PRB 30 hari)',
+  },
+  {
+    id: 'cov-2',
+    nama: 'Metformin 500 mg',
+    kegunaan: 'Obat pengontrol gula darah (Diabetes Tipe 2)',
+    catatan: 'Ditanggung penuh BPJS sesuai resep dokter',
+  },
+  {
+    id: 'cov-3',
+    nama: 'Simvastatin 10 mg / 20 mg',
+    kegunaan: 'Obat penurun kolesterol darah',
+    catatan: 'Diminum malam hari, ditanggung BPJS sesuai indikasi',
+  },
+  {
+    id: 'cov-4',
+    nama: 'Mecobalamin / Vitamin B12',
+    kegunaan: 'Suplemen kesehatan saraf tepi (kesemutan/kebas)',
+    catatan: 'Tersedia di Poli Saraf rumah sakit rujukan BPJS',
+  },
+];
+
+export function createDefaultAccountState(): AccountState {
+  return AccountStateSchema.parse({
+    activeProfile: PATIENT_DATA,
+    familyMembers: [...FAMILY_MEMBERS],
+    pinCode: '120854',
+    helperRole: 'keluarga',
+    isCustomAccount: false,
+    emergencyContacts: [...DEFAULT_EMERGENCY_CONTACTS],
+    medications: [...DEFAULT_MEDICATIONS],
+    visitHistory: [...DEFAULT_VISIT_HISTORY],
+    lastScreening: null,
+  });
+}
 
 export function buildDayOptions(hariIniTutup: boolean): readonly DayOption[] {
   return [
@@ -233,31 +383,31 @@ export const EVIDENCE_MATRIX: readonly EvidenceRow[] = [
   {
     parameter: 'Menu Beranda',
     masalahEksisting: '12–15+ ikon berdesakan, label terpotong (Penambah an, SO), promo carousel.',
-    solusiPrototipe: 'Maksimal 4 kartu esensial + Banner Tiket Aktif di atas.',
+    solusiPrototipe: '4 kartu fungsi esensial (Kartu JKN, Antrean, Obat, Keluarga SOS) + Menu Lainnya.',
     rujukan: 'Hawini (2022), Laila (2026)',
   },
   {
     parameter: 'Target Sentuh',
     masalahEksisting: 'Tombol < 40×40 dp rapat memicu fat-finger error.',
-    solusiPrototipe: 'Tombol minimum 56–64 px dengan jarak aman ≥ 12 px.',
+    solusiPrototipe: 'Tombol minimum 56–64 px dengan jarak aman ≥ 12 px + feedback taktil.',
     rujukan: 'Rosliani (2026), Zhang (2025)',
   },
   {
-    parameter: 'Tipografi & Kontras',
-    masalahEksisting: 'Teks 10–13pt abu-abu pudar, bug kolom (Jad/wal/Bel/um), watermark menutupi KIS.',
-    solusiPrototipe: 'Font Atkinson Hyperlegible 18–22pt+ tebal, rasio WCAG AAA ≥ 7:1.',
+    parameter: 'Tipografi & Optik Lansia',
+    masalahEksisting: 'Teks 10–13pt abu-abu pudar, silau putih penuh, label kecil sulit dibaca.',
+    solusiPrototipe: 'Font Atkinson Hyperlegible + skala Mode Lansia Ekstra di latar lembut #F2F6FC (kontras ≥7:1).',
     rujukan: 'Santis (2025), Fauzi (2023), W3C WAI',
   },
   {
     parameter: 'Kedalaman Alur',
-    masalahEksisting: '4–6 lapis layar & 5 dropdown bertumpuk; jalan buntu saat TUTUP.',
-    solusiPrototipe: 'Wizard linear maksimal 2 tahap aksi + saran hari otomatis.',
+    masalahEksisting: '4–6 lapis layar, registrasi Captcha+OTP rumit, & kalender 7 kolom sempit.',
+    solusiPrototipe: 'Registrasi pendamping 4 langkah, wizard antrean 2 langkah, & date picker lebar.',
     rujukan: 'Tandigau (2026), Fattahaq (2023)',
   },
   {
     parameter: 'Bahasa & Kemandirian',
     masalahEksisting: 'Jargon FKTP/FKRTL, gagal SMS OTP, Fitur aksesibilitas tersembunyi di bawah Profil.',
-    solusiPrototipe: 'Bahasa sehari-hari, konfirmasi pemaaf, suara TTS id-ID, & Mode Pendamping.',
+    solusiPrototipe: 'Kontak darurat CRUD, pengingat obat + Undo, skrining lansia, & hybrid suara id-ID.',
     rujukan: 'Ilyas (2026), Siregar (2026), Fauzianto (2026)',
   },
 ];
@@ -272,26 +422,26 @@ export interface UsabilityTestTask {
 export const SUS_USABILITY_TASKS: readonly UsabilityTestTask[] = [
   {
     kode: 'T1',
+    judul: 'Registrasi Dibantu Pendamping & Kontak Darurat',
+    skenario: 'Daftarkan akun lansia baru (dibantu anak/petugas) lalu tambah 1 kontak darurat.',
+    kriteriaLolos: 'Selesai tanpa gagal OTP dan kontak baru tampil di daftar darurat.',
+  },
+  {
+    kode: 'T2',
     judul: 'Ambil Antrean Kontrol RS / Klinik',
     skenario: 'Mendaftar antrean kontrol saraf untuk besok atau minggu depan tanpa salah tekan.',
     kriteriaLolos: 'Selesai dalam ≤ 2 tahap aksi & tahu perkiraan jam dipanggil.',
   },
   {
-    kode: 'T2',
-    judul: 'Tunjukkan Kartu KIS di Loket',
-    skenario: 'Buka Kartu BPJS Digital, perbesar mode kasir, dan salin nomor kartu.',
-    kriteriaLolos: 'Tanpa rotasi paksa layar & nomor kartu terbaca jelas.',
-  },
-  {
     kode: 'T3',
-    judul: 'Batalkan Tiket dengan Aman',
-    skenario: 'Batalkan antrean aktif saat berhalangan hadir tanpa rasa cemas merusak rujukan.',
-    kriteriaLolos: 'Dialog konfirmasi meyakinkan status rujukan tetap aktif.',
+    judul: 'Cek Obat Harian & Batalkan Tiket dengan Aman',
+    skenario: 'Tandai obat pagi sudah diminum, lalu batalkan antrean aktif saat berhalangan hadir.',
+    kriteriaLolos: 'Tersedia Undo obat dan dialog konfirmasi meyakinkan rujukan tetap aman.',
   },
   {
     kode: 'T4',
-    judul: 'Akses Bantuan & Ukuran Teks',
-    skenario: 'Perbesar huruf ke Ekstra Besar, nyalakan suara, atau hubungi pendamping keluarga.',
-    kriteriaLolos: 'Pengaturan langsung ditemukan di header tanpa mencari di Profil.',
+    judul: 'Kartu KIS di Loket & Skrining Kesehatan',
+    skenario: 'Buka Mode Loket kartu portrait dan selesaikan Skrining Kesehatan Mandiri.',
+    kriteriaLolos: 'Tanpa rotasi paksa layar & hasil skrining berbahasa sederhana.',
   },
 ];

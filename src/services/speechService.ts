@@ -33,9 +33,19 @@ function speakFallbackTts(text: string): boolean {
     if (synth.speaking || synth.pending) {
       synth.cancel();
     }
-    const utterance = new SpeechSynthesisUtterance(text);
+    const trimmed = text.trim();
+    const normalized = /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+    const utterance = new SpeechSynthesisUtterance(normalized);
     utterance.lang = 'id-ID';
     utterance.rate = 1.0;
+
+    const allVoices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
+    const idVoices = allVoices.filter((v) => v.lang.toLowerCase().startsWith('id'));
+    const localVoice = idVoices.find((v) => v.localService) ?? idVoices[0];
+    if (localVoice) {
+      utterance.voice = localVoice;
+    }
+
     utterance.onend = () => {
       if (activeUtterance === utterance) {
         activeUtterance = null;
@@ -63,8 +73,8 @@ export function stopSpeaking(): void {
 }
 
 /**
- * Plays a pre-rendered, fade-cleaned Indonesian voice clip from `/audio/{clipId}.mp3`
- * to prevent macOS Web Speech API end-of-utterance buffer popping ("tok").
+ * Hybrid voice engine: plays clean pre-rendered MP3 clips for default prompts and
+ * switches to dynamic speech synthesis when speaking custom-registered names/contacts.
  */
 export function playVoicePrompt(prompt: VoicePrompt): SpeechResult {
   stopSpeaking();
@@ -73,7 +83,7 @@ export function playVoicePrompt(prompt: VoicePrompt): SpeechResult {
     return { supported: false, spoken: false, source: 'none' };
   }
 
-  if (typeof Audio !== 'undefined') {
+  if (!prompt.forceDynamicTts && prompt.clipId && typeof Audio !== 'undefined') {
     try {
       const audio = new Audio(`/audio/${prompt.clipId}.mp3`);
       audio.preload = 'auto';
