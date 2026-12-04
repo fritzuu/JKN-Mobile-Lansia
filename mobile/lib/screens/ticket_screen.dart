@@ -35,6 +35,8 @@ class _TicketScreenState extends State<TicketScreen> {
   final TextEditingController _medNameCtrl = TextEditingController();
   final TextEditingController _medDoseCtrl = TextEditingController();
   MedicationSchedule _medSchedule = MedicationSchedule.pagi;
+  int _medHour = 7;
+  int _medMinute = 0;
 
   @override
   void initState() {
@@ -311,25 +313,30 @@ class _TicketScreenState extends State<TicketScreen> {
               ),
               SizedBox(height: palette.itemSpacing + 4),
 
-              AccessibleButton(
-                label: widget.controller.isSpeaking
-                    ? 'Hentikan Suara Tiket'
-                    : 'Bacakan Tiket dengan Suara',
-                icon: widget.controller.isSpeaking
-                    ? Icons.stop_circle_rounded
-                    : Icons.volume_up_rounded,
-                palette: palette,
-                variant: widget.controller.isSpeaking
-                    ? AccessibleButtonVariant.amber
-                    : AccessibleButtonVariant.secondary,
-                onPressed: () {
-                  if (widget.controller.isSpeaking) {
-                    widget.controller.stopVoice();
-                  } else {
-                    widget.controller.speak(
-                      'Tiket antrean Anda aktif atas nama ${ticket.namaPasien}. Nomor antrean ${ticket.nomorAntrean} di ${ticket.namaFasilitas}, ${ticket.namaPoli}. Jadwal ${ticket.tanggalLengkap}, perkiraan dipanggil pukul ${ticket.perkiraanDipanggil}.',
-                    );
-                  }
+              ValueListenableBuilder<bool>(
+                valueListenable: widget.controller.speakingNotifier,
+                builder: (_, bool speaking, _) {
+                  return AccessibleButton(
+                    label: speaking
+                        ? 'Hentikan Suara Tiket'
+                        : 'Bacakan Tiket dengan Suara',
+                    icon: speaking
+                        ? Icons.stop_circle_rounded
+                        : Icons.volume_up_rounded,
+                    palette: palette,
+                    variant: speaking
+                        ? AccessibleButtonVariant.amber
+                        : AccessibleButtonVariant.secondary,
+                    onPressed: () {
+                      if (speaking) {
+                        widget.controller.stopVoice();
+                      } else {
+                        widget.controller.speak(
+                          'Tiket antrean Anda aktif atas nama ${ticket.namaPasien}. Nomor antrean ${ticket.nomorAntrean} di ${ticket.namaFasilitas}, ${ticket.namaPoli}. Jadwal ${ticket.tanggalLengkap}, perkiraan dipanggil pukul ${ticket.perkiraanDipanggil}.',
+                        );
+                      }
+                    },
+                  );
                 },
               ),
               SizedBox(height: palette.itemSpacing + 4),
@@ -461,6 +468,8 @@ class _TicketScreenState extends State<TicketScreen> {
     final List<MedicationItem> meds = widget.controller.account.medications;
     final MedicationItem? undoItem = widget.controller.medUndoSnapshot;
     final int pending = meds.where((MedicationItem m) => !m.sudahDiminum).length;
+    final bool alarmsEnabled = widget.controller.prefs.medicationAlarmsEnabled;
+    final bool hasPermission = widget.controller.hasMedicationAlarmPermission;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -487,6 +496,110 @@ class _TicketScreenState extends State<TicketScreen> {
                 palette: palette,
                 tone: ElderCompactTone.primarySoft,
                 onPressed: () => setState(() => _showAddMed = !_showAddMed),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: palette.itemSpacing + 4),
+
+        // Local Medication Alarm Control Card
+        ElderSectionCard(
+          key: const Key('med-alarm-card'),
+          palette: palette,
+          backgroundColor: alarmsEnabled && hasPermission
+              ? palette.surfaceSoft
+              : palette.surface,
+          borderColor: !hasPermission
+              ? palette.amber
+              : alarmsEnabled
+                  ? palette.primaryBlue
+                  : palette.border,
+          borderWidth: alarmsEnabled ? palette.activeBorderWidth : palette.borderWidth,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        alarmsEnabled
+                            ? Icons.alarm_on_rounded
+                            : Icons.alarm_off_rounded,
+                        size: 24,
+                        color: alarmsEnabled ? palette.primaryBlue : palette.textSecondary,
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text('Alarm Pengingat Obat', style: palette.cardTitleStyle),
+                      ),
+                    ],
+                  ),
+                  StatusBadge(
+                    label: !hasPermission
+                        ? 'Perlu Izin Bunyi'
+                        : alarmsEnabled
+                            ? 'Alarm Aktif'
+                            : 'Alarm Mati',
+                    palette: palette,
+                    tone: !hasPermission
+                        ? StatusTone.warning
+                        : alarmsEnabled
+                            ? StatusTone.success
+                            : StatusTone.neutral,
+                  ),
+                ],
+              ),
+              SizedBox(height: palette.itemSpacing - 2),
+              Text(
+                alarmsEnabled
+                    ? 'HP akan berbunyi otomatis di jam minum obat (${meds.isEmpty ? "07:00 • 12:30 • 19:30 WIB" : meds.map((MedicationItem m) => m.formattedAlarmTime).toSet().join(" • ")}) walau layar terkunci.'
+                    : 'Alarm suara sedang dimatikan. Nyalakan agar HP mengingatkan Anda minum obat tepat waktu.',
+                style: palette.mutedStyle(16),
+              ),
+              SizedBox(height: palette.itemSpacing + 2),
+              if (!hasPermission) ...<Widget>[
+                AccessibleButton(
+                  key: const Key('med-request-alarm-permission'),
+                  label: 'Izinkan Bunyi Alarm Obat',
+                  icon: Icons.notifications_active_rounded,
+                  palette: palette,
+                  variant: AccessibleButtonVariant.amber,
+                  onPressed: widget.controller.requestMedicationAlarmPermission,
+                ),
+                SizedBox(height: palette.itemSpacing),
+              ],
+              Wrap(
+                spacing: palette.itemSpacing,
+                runSpacing: palette.itemSpacing,
+                children: <Widget>[
+                  ElderCompactButton(
+                    key: const Key('med-toggle-alarm-button'),
+                    label: alarmsEnabled ? 'Matikan Alarm' : 'Nyalakan Alarm',
+                    icon: alarmsEnabled
+                        ? Icons.notifications_off_outlined
+                        : Icons.notifications_active_rounded,
+                    palette: palette,
+                    tone: alarmsEnabled
+                        ? ElderCompactTone.neutral
+                        : ElderCompactTone.primarySoft,
+                    onPressed: () =>
+                        widget.controller.setMedicationAlarmsEnabled(!alarmsEnabled),
+                  ),
+                  ElderCompactButton(
+                    key: const Key('med-test-alarm-button'),
+                    label: 'Coba Bunyikan Alarm',
+                    icon: Icons.campaign_rounded,
+                    palette: palette,
+                    tone: ElderCompactTone.amberSoft,
+                    onPressed: widget.controller.triggerTestMedicationAlarm,
+                  ),
+                ],
               ),
             ],
           ),
@@ -563,8 +676,14 @@ class _TicketScreenState extends State<TicketScreen> {
                 ElderSegmentedTabs<MedicationSchedule>(
                   selectedValue: _medSchedule,
                   palette: palette,
-                  onChanged: (MedicationSchedule value) =>
-                      setState(() => _medSchedule = value),
+                  onChanged: (MedicationSchedule value) {
+                    final (int h, int m) = defaultAlarmHourMinute(value);
+                    setState(() {
+                      _medSchedule = value;
+                      _medHour = h;
+                      _medMinute = m;
+                    });
+                  },
                   items: MedicationSchedule.values
                       .map(
                         (MedicationSchedule s) => ElderSegmentedTabItem<MedicationSchedule>(
@@ -573,6 +692,27 @@ class _TicketScreenState extends State<TicketScreen> {
                         ),
                       )
                       .toList(),
+                ),
+                SizedBox(height: palette.itemSpacing + 2),
+                ElderCompactButton(
+                  key: const Key('med-pick-time-button'),
+                  label: 'Jam Alarm: ${formatHourMinuteWib(_medHour, _medMinute)} (Ubah)',
+                  icon: Icons.schedule_rounded,
+                  palette: palette,
+                  fullWidth: true,
+                  tone: ElderCompactTone.primarySoft,
+                  onPressed: () async {
+                    final TimeOfDay? picked = await showTimePicker(
+                      context: context,
+                      initialTime: TimeOfDay(hour: _medHour, minute: _medMinute),
+                    );
+                    if (picked != null && mounted) {
+                      setState(() {
+                        _medHour = picked.hour;
+                        _medMinute = picked.minute;
+                      });
+                    }
+                  },
                 ),
                 SizedBox(height: palette.itemSpacing + 4),
                 AccessibleButton(
@@ -586,6 +726,8 @@ class _TicketScreenState extends State<TicketScreen> {
                       namaObat: _medNameCtrl.text,
                       dosis: _medDoseCtrl.text,
                       jadwal: _medSchedule,
+                      alarmHour: _medHour,
+                      alarmMinute: _medMinute,
                     );
                     _medNameCtrl.clear();
                     _medDoseCtrl.clear();
@@ -613,6 +755,43 @@ class _TicketScreenState extends State<TicketScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: <Widget>[
+                        StatusBadge(
+                          label:
+                              'Jadwal: ${medicationScheduleLabel(med.jadwal)} • ${med.formattedAlarmTime}',
+                          palette: palette,
+                          tone: StatusTone.warning,
+                        ),
+                        ElderCompactButton(
+                          key: Key('med-delete-${med.id}'),
+                          label: 'Hapus',
+                          icon: Icons.delete_outline_rounded,
+                          palette: palette,
+                          tone: ElderCompactTone.dangerSoft,
+                          onPressed: () async {
+                            final bool confirmed = await showElderConfirmDialog(
+                              context: context,
+                              palette: palette,
+                              title: 'Hapus Pengingat Obat?',
+                              message:
+                                  'Obat "${med.namaObat}" akan dihapus dari daftar pengingat harian Anda.',
+                              confirmLabel: 'Ya, Hapus Obat',
+                              isDanger: true,
+                              icon: Icons.delete_outline_rounded,
+                            );
+                            if (confirmed) {
+                              await widget.controller.deleteMedication(med.id);
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: palette.itemSpacing),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
@@ -634,12 +813,6 @@ class _TicketScreenState extends State<TicketScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
-                              StatusBadge(
-                                label: 'Jadwal: ${medicationScheduleLabel(med.jadwal)}',
-                                palette: palette,
-                                tone: StatusTone.warning,
-                              ),
-                              const SizedBox(height: 6),
                               Text(med.namaObat, style: palette.cardTitleStyle),
                               const SizedBox(height: 2),
                               Text(med.dosis, style: palette.mutedStyle(16)),
@@ -660,30 +833,6 @@ class _TicketScreenState extends State<TicketScreen> {
                           ? AccessibleButtonVariant.secondary
                           : AccessibleButtonVariant.primary,
                       onPressed: () => widget.controller.toggleMedication(med.id),
-                    ),
-                    SizedBox(height: palette.itemSpacing),
-                    ElderCompactButton(
-                      key: Key('med-delete-${med.id}'),
-                      label: 'Hapus Obat Ini',
-                      icon: Icons.delete_outline_rounded,
-                      palette: palette,
-                      fullWidth: true,
-                      tone: ElderCompactTone.dangerSoft,
-                      onPressed: () async {
-                        final bool confirmed = await showElderConfirmDialog(
-                          context: context,
-                          palette: palette,
-                          title: 'Hapus Pengingat Obat?',
-                          message:
-                              'Obat "${med.namaObat}" akan dihapus dari daftar pengingat harian Anda.',
-                          confirmLabel: 'Ya, Hapus Obat',
-                          isDanger: true,
-                          icon: Icons.delete_outline_rounded,
-                        );
-                        if (confirmed) {
-                          await widget.controller.deleteMedication(med.id);
-                        }
-                      },
                     ),
                   ],
                 ),

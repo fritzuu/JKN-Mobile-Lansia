@@ -27,22 +27,35 @@ class Code128Barcode extends StatelessWidget {
           color: backgroundColor,
           borderRadius: BorderRadius.circular(10),
         ),
-        child: CustomPaint(
-          painter: _Code128Painter(data: data, barColor: barColor),
+        child: RepaintBoundary(
+          child: CustomPaint(
+            painter: _Code128Painter(data: data, barColor: barColor),
+          ),
         ),
       ),
     );
   }
 }
 
+class _EncodedCode128 {
+  const _EncodedCode128(this.moduleRuns, this.totalModules);
+
+  final List<int> moduleRuns;
+  final int totalModules;
+}
+
 class _Code128Painter extends CustomPainter {
-  const _Code128Painter({
+  _Code128Painter({
     required this.data,
     required this.barColor,
-  });
+  }) : _encoded = _getOrComputeEncoded(data);
 
   final String data;
   final Color barColor;
+  final _EncodedCode128 _encoded;
+
+  static final Map<String, _EncodedCode128> _cache = <String, _EncodedCode128>{};
+  static final RegExp _whitespaceRe = RegExp(r'\s+');
 
   // ISO/IEC 15417 Code 128 patterns (indices 0..106)
   static const List<String> _patterns = <String>[
@@ -65,55 +78,63 @@ class _Code128Painter extends CustomPainter {
   static const int _startCodeB = 104;
   static const int _stopCode = 106;
 
-  List<int> _encodeCode128B(String raw) {
-    final String clean = raw.replaceAll(RegExp(r'\s+'), '');
+  static _EncodedCode128 _getOrComputeEncoded(String raw) {
+    final _EncodedCode128? cached = _cache[raw];
+    if (cached != null) return cached;
+
+    final String clean = raw.replaceAll(_whitespaceRe, '');
     final String safe = clean.isEmpty ? '0000' : clean;
     final List<int> codes = <int>[_startCodeB];
     int checksum = _startCodeB;
     for (int i = 0; i < safe.length; i++) {
       final int ascii = safe.codeUnitAt(i);
-      final int value = (ascii >= 32 && ascii <= 126) ? ascii - 32 : 16; // '0' fallback
+      final int value = (ascii >= 32 && ascii <= 126) ? ascii - 32 : 16;
       codes.add(value);
       checksum += value * (i + 1);
     }
     codes.add(checksum % 103);
     codes.add(_stopCode);
-    return codes;
-  }
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final List<int> codes = _encodeCode128B(data);
+    final List<int> runs = <int>[];
     int totalModules = 0;
     for (final int code in codes) {
       final String pattern = _patterns[code];
       for (int i = 0; i < pattern.length; i++) {
-        totalModules += int.parse(pattern[i]);
+        final int w = pattern.codeUnitAt(i) - 48; // ASCII '0' = 48
+        runs.add(w);
+        totalModules += w;
       }
     }
-    if (totalModules <= 0) {
-      return;
+
+    if (_cache.length > 24) {
+      _cache.clear();
     }
+    final _EncodedCode128 encoded = _EncodedCode128(runs, totalModules);
+    _cache[raw] = encoded;
+    return encoded;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (_encoded.totalModules <= 0) return;
 
     // Include 10-module quiet zones on left & right per Code 128 spec.
     const int quietModules = 10;
-    final double moduleWidth = size.width / (totalModules + quietModules * 2);
+    final double moduleWidth =
+        size.width / (_encoded.totalModules + quietModules * 2);
     final Paint paint = Paint()..color = barColor;
 
     double cursor = quietModules * moduleWidth;
-    for (final int code in codes) {
-      final String pattern = _patterns[code];
-      for (int i = 0; i < pattern.length; i++) {
-        final int modules = int.parse(pattern[i]);
-        final double barWidth = modules * moduleWidth;
-        if (i.isEven) {
-          canvas.drawRect(
-            Rect.fromLTWH(cursor, 0, barWidth, size.height),
-            paint,
-          );
-        }
-        cursor += barWidth;
+    final List<int> runs = _encoded.moduleRuns;
+    for (int i = 0; i < runs.length; i++) {
+      final double barWidth = runs[i] * moduleWidth;
+      if (i.isEven) {
+        canvas.drawRect(
+          Rect.fromLTWH(cursor, 0, barWidth, size.height),
+          paint,
+        );
       }
+      cursor += barWidth;
     }
   }
 

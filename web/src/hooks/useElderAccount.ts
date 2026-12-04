@@ -12,6 +12,7 @@ import {
   MedicationItemSchema,
   PatientSchema,
   ScreeningResultSchema,
+  normalizeEmergencyContacts,
   type AccountState,
   type EmergencyContact,
   type MedicationItem,
@@ -106,6 +107,30 @@ export function useElderAccount() {
     return nextState;
   }, []);
 
+  const commitEmergencyContacts = useCallback(
+    (prev: AccountState, rawContacts: readonly EmergencyContact[]): AccountState => {
+      const normalized = normalizeEmergencyContacts(rawContacts);
+      const topContact = normalized[0];
+      const nextProfile = topContact
+        ? {
+            ...prev.activeProfile,
+            namaPendamping: `${topContact.nama} (${topContact.hubungan})`,
+            teleponPendamping: topContact.nomorHp,
+          }
+        : prev.activeProfile;
+      const nextMembers = prev.familyMembers.map((member) =>
+        member.id === nextProfile.id ? nextProfile : member,
+      );
+      return {
+        ...prev,
+        emergencyContacts: normalized,
+        activeProfile: nextProfile,
+        familyMembers: nextMembers,
+      };
+    },
+    [],
+  );
+
   const addEmergencyContact = useCallback(
     (payload: { nama: string; hubungan: string; nomorHp: string; utama?: boolean }) => {
       setAccount((prev) => {
@@ -120,87 +145,62 @@ export function useElderAccount() {
         const existing = makePrimary
           ? prev.emergencyContacts.map((item) => ({ ...item, utama: false }))
           : prev.emergencyContacts;
-        const nextContacts = [created, ...existing];
-        const topContact = nextContacts.find((item) => item.utama) ?? created;
-        return {
-          ...prev,
-          emergencyContacts: nextContacts,
-          activeProfile: {
-            ...prev.activeProfile,
-            namaPendamping: `${topContact.nama} (${topContact.hubungan})`,
-            teleponPendamping: topContact.nomorHp,
-          },
-        };
+        const nextContacts = makePrimary ? [created, ...existing] : [...existing, created];
+        return commitEmergencyContacts(prev, nextContacts);
       });
     },
-    [],
+    [commitEmergencyContacts],
   );
 
-  const updateEmergencyContact = useCallback((updated: EmergencyContact) => {
-    const valid = EmergencyContactSchema.parse(updated);
-    setAccount((prev) => {
-      const nextContacts = prev.emergencyContacts.map((item) => {
-        if (item.id === valid.id) return valid;
-        return valid.utama ? { ...item, utama: false } : item;
+  const updateEmergencyContact = useCallback(
+    (updated: EmergencyContact) => {
+      const valid = EmergencyContactSchema.parse({
+        ...updated,
+        nama: updated.nama.trim(),
+        hubungan: updated.hubungan.trim(),
+        nomorHp: updated.nomorHp.trim(),
       });
-      const topContact = nextContacts.find((item) => item.utama) ?? nextContacts[0];
-      return {
-        ...prev,
-        emergencyContacts: nextContacts,
-        activeProfile: topContact
-          ? {
-              ...prev.activeProfile,
-              namaPendamping: `${topContact.nama} (${topContact.hubungan})`,
-              teleponPendamping: topContact.nomorHp,
-            }
-          : prev.activeProfile,
-      };
-    });
-  }, []);
+      setAccount((prev) => {
+        const prevPrimary = prev.emergencyContacts.find((item) => item.id === valid.id)?.utama ?? false;
+        const mapped = prev.emergencyContacts.map((item) => {
+          if (item.id === valid.id) return valid;
+          return valid.utama ? { ...item, utama: false } : item;
+        });
+        if (prevPrimary && !valid.utama && mapped.length > 1) {
+          const fallbackIdx = mapped.findIndex((item) => item.id !== valid.id);
+          const fallback = fallbackIdx >= 0 ? mapped[fallbackIdx] : undefined;
+          if (fallback) {
+            mapped[fallbackIdx] = { ...fallback, utama: true };
+          }
+        }
+        return commitEmergencyContacts(prev, mapped);
+      });
+    },
+    [commitEmergencyContacts],
+  );
 
-  const setPrimaryEmergencyContact = useCallback((id: string) => {
-    setAccount((prev) => {
-      const nextContacts = prev.emergencyContacts.map((item) => ({
-        ...item,
-        utama: item.id === id,
-      }));
-      const topContact = nextContacts.find((item) => item.utama);
-      return {
-        ...prev,
-        emergencyContacts: nextContacts,
-        activeProfile: topContact
-          ? {
-              ...prev.activeProfile,
-              namaPendamping: `${topContact.nama} (${topContact.hubungan})`,
-              teleponPendamping: topContact.nomorHp,
-            }
-          : prev.activeProfile,
-      };
-    });
-  }, []);
+  const setPrimaryEmergencyContact = useCallback(
+    (id: string) => {
+      setAccount((prev) => {
+        const mapped = prev.emergencyContacts.map((item) => ({
+          ...item,
+          utama: item.id === id,
+        }));
+        return commitEmergencyContacts(prev, mapped);
+      });
+    },
+    [commitEmergencyContacts],
+  );
 
-  const removeEmergencyContact = useCallback((id: string) => {
-    setAccount((prev) => {
-      const filtered = prev.emergencyContacts.filter((item) => item.id !== id);
-      const hasPrimary = filtered.some((item) => item.utama);
-      const nextContacts =
-        !hasPrimary && filtered[0]
-          ? [{ ...filtered[0], utama: true }, ...filtered.slice(1)]
-          : filtered;
-      const topContact = nextContacts.find((item) => item.utama) ?? nextContacts[0];
-      return {
-        ...prev,
-        emergencyContacts: nextContacts,
-        activeProfile: topContact
-          ? {
-              ...prev.activeProfile,
-              namaPendamping: `${topContact.nama} (${topContact.hubungan})`,
-              teleponPendamping: topContact.nomorHp,
-            }
-          : prev.activeProfile,
-      };
-    });
-  }, []);
+  const removeEmergencyContact = useCallback(
+    (id: string) => {
+      setAccount((prev) => {
+        const remaining = prev.emergencyContacts.filter((item) => item.id !== id);
+        return commitEmergencyContacts(prev, remaining);
+      });
+    },
+    [commitEmergencyContacts],
+  );
 
   const setMedicationTaken = useCallback((id: string, taken: boolean) => {
     setAccount((prev) => ({

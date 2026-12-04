@@ -61,7 +61,7 @@ class _MenuLainnyaScreenState extends State<MenuLainnyaScreen> {
     final List<_MenuFeatureItem> standardItems = <_MenuFeatureItem>[
       _MenuFeatureItem(
         title: 'Pendaftaran Peserta Baru',
-        subtitle: 'Daftar sebagai peserta JKN dengan panduan',
+        subtitle: 'Daftar peserta JKN baru',
         keywords: 'daftar registrasi peserta baru akun',
         icon: Icons.person_add_alt_1_rounded,
         iconBg: const Color(0xFFDCFCE7),
@@ -70,7 +70,7 @@ class _MenuLainnyaScreenState extends State<MenuLainnyaScreen> {
       ),
       _MenuFeatureItem(
         title: 'Jadwal Obat & Info Sehat',
-        subtitle: 'Pengingat minum obat harian & obat ditanggung BPJS',
+        subtitle: 'Pengingat obat & info BPJS',
         keywords: 'obat minum bugar pengingat sehat dosis',
         icon: Icons.medication_rounded,
         iconBg: const Color(0xFFDBEAFE),
@@ -79,7 +79,7 @@ class _MenuLainnyaScreenState extends State<MenuLainnyaScreen> {
       ),
       _MenuFeatureItem(
         title: 'Cek Kesehatan Mandiri',
-        subtitle: 'Skrining kesehatan lansia 4 pertanyaan',
+        subtitle: 'Skrining singkat 4 pertanyaan',
         keywords: 'rehabilitasi skrining cek kesehatan jantung',
         icon: Icons.monitor_heart_rounded,
         iconBg: const Color(0xFFEDE9FE),
@@ -87,17 +87,26 @@ class _MenuLainnyaScreenState extends State<MenuLainnyaScreen> {
         onTap: () => controller.openSubScreen(SubScreen.panduanSos, helpTab: 1),
       ),
       _MenuFeatureItem(
-        title: 'Antrean Dokter (Klinik & RS)',
-        subtitle: 'Ambil nomor antrean periksa di klinik atau rumah sakit',
-        keywords: 'lokasi faskes klinik puskesmas rumah sakit antre dokter',
-        icon: Icons.local_hospital_rounded,
+        title: 'Info Lokasi Klinik & RS',
+        subtitle: 'Alamat, patokan & jam buka',
+        keywords: 'lokasi faskes klinik puskesmas rumah sakit peta alamat patokan',
+        icon: Icons.location_on_rounded,
         iconBg: const Color(0xFFCCFBF1),
         iconColor: const Color(0xFF0F766E),
+        onTap: () => controller.openSubScreen(SubScreen.lokasiKlinik),
+      ),
+      _MenuFeatureItem(
+        title: 'Antrean Dokter (Klinik & RS)',
+        subtitle: 'Ambil nomor antrean periksa',
+        keywords: 'antre dokter daftar periksa poli',
+        icon: Icons.local_hospital_rounded,
+        iconBg: const Color(0xFFE0F2FE),
+        iconColor: palette.primaryBlue,
         onTap: () => controller.openSubScreen(SubScreen.daftarAntrean),
       ),
       _MenuFeatureItem(
         title: 'Kartu Digital JKN & Klinik Utama',
-        subtitle: 'Lihat kartu BPJS, barcode loket, atau ubah klinik utama',
+        subtitle: 'Kartu BPJS, barcode & klinik',
         keywords: 'ubah data faskes alamat pindah peserta kartu kis klinik',
         icon: Icons.badge_rounded,
         iconBg: const Color(0xFFFEF3C7),
@@ -185,7 +194,7 @@ class _MenuLainnyaScreenState extends State<MenuLainnyaScreen> {
           if (showSos) ...<Widget>[
             ElderNavRow(
               title: 'Telepon Keluarga & Darurat',
-              subtitle: 'Hubungi keluarga cepat, ambulans 119, atau BPJS 165',
+              subtitle: 'Keluarga, IGD 119 & BPJS 165',
               icon: Icons.emergency_rounded,
               iconBg: const Color(0xFFFEE2E2),
               iconColor: palette.dangerRed,
@@ -200,7 +209,7 @@ class _MenuLainnyaScreenState extends State<MenuLainnyaScreen> {
           if (showGuide)
             ElderNavRow(
               title: 'Panduan & Bantuan Aplikasi',
-              subtitle: 'Cara menggunakan Mobile JKN langkah demi langkah',
+              subtitle: 'Cara pakai langkah demi langkah',
               icon: Icons.menu_book_rounded,
               iconBg: palette.surfaceSoft,
               iconColor: palette.primaryBlue,

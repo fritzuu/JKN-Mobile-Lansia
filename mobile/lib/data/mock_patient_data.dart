@@ -10,7 +10,7 @@ const Patient defaultPatientData = Patient(
   usiaTahun: 72,
   alamat: 'JL. MERDEKA NO. 14, BAKI, KABUPATEN SUKOHARJO',
   faskesPertama: 'DR. SALMAN AL FARIS',
-  alamatFaskes: 'TANGKIL BARU',
+  alamatFaskes: 'Jl. Tangkil Baru No. 12, Baki, Sukoharjo',
   teleponFaskes: '0812-29040202',
   statusAktif: true,
   kelasRawat: 'Kelas I — Semua Keluarga Terlindungi',
@@ -30,7 +30,7 @@ const List<Patient> defaultFamilyMembers = [
     usiaTahun: 69,
     alamat: 'JL. MERDEKA NO. 14, BAKI, KABUPATEN SUKOHARJO',
     faskesPertama: 'DR. SALMAN AL FARIS',
-    alamatFaskes: 'TANGKIL BARU',
+    alamatFaskes: 'Jl. Tangkil Baru No. 12, Baki, Sukoharjo',
     teleponFaskes: '0812-29040202',
     statusAktif: true,
     kelasRawat: 'Kelas I — Semua Keluarga Terlindungi',
@@ -43,22 +43,135 @@ const List<FktpDirectoryItem> fktpChoices = [
   FktpDirectoryItem(
     id: 'fktp-salman',
     nama: 'DR. SALMAN AL FARIS',
-    alamat: 'TANGKIL BARU',
+    alamat: 'Jl. Tangkil Baru No. 12, Baki, Sukoharjo',
     telepon: '0812-29040202',
+    patokan: 'Depan Masjid Al-Falah Tangkil Baru',
+    jarakTempuh: '± 5 menit dari rumah (1,2 km)',
+    jamPraktik: 'Senin–Sabtu: Pagi 08:00–11:30 • Sore 16:00–19:00 WIB',
+    bukaHariIni: true,
+    fasilitasLansia: <String>[
+      'Lantai 1 tanpa tangga',
+      'Tempat duduk tunggu empuk',
+      'Parkir dekat pintu masuk',
+    ],
   ),
   FktpDirectoryItem(
     id: 'fktp-puskesmas-baki',
     nama: 'PUSKESMAS BAKI',
-    alamat: 'JL. RAYA BAKI NO. 5, SUKOHARJO',
+    alamat: 'Jl. Raya Baki No. 5, Sukoharjo',
     telepon: '0271-621004',
+    patokan: 'Sebelah Kantor Kecamatan Baki',
+    jarakTempuh: '± 8 menit dari rumah (2,4 km)',
+    jamPraktik: 'Senin–Kamis 07:30–12:00 • Jumat–Sabtu 07:30–11:00 WIB',
+    bukaHariIni: true,
+    fasilitasLansia: <String>[
+      'Loket khusus lansia',
+      'Tersedia kursi roda',
+      'Jalur landai (ram)',
+    ],
   ),
   FktpDirectoryItem(
     id: 'fktp-klinik-sentosa',
     nama: 'KLINIK PRATAMA SEHAT SENTOSA',
-    alamat: 'JL. SLAMET RIYADI NO. 88, SOLO BARU',
+    alamat: 'Jl. Slamet Riyadi No. 88, Solo Baru',
     telepon: '0271-672119',
+    patokan: 'Seberang SPBU Solo Baru',
+    jarakTempuh: '± 14 menit dari rumah (4,8 km)',
+    jamPraktik: 'Setiap hari (Senin–Minggu): 07:00–20:00 WIB',
+    bukaHariIni: true,
+    fasilitasLansia: <String>[
+      'Apotek langsung di klinik',
+      'Tersedia kursi roda',
+      'Antar-jemput depan lobi',
+    ],
   ),
 ];
+
+/// Builds structured elder-friendly clinic & referral hospital location cards for [patient].
+List<ClinicLocationInfo> buildClinicLocationsForPatient(
+  Patient patient, {
+  DateTime? now,
+}) {
+  final DateTime today = (now ?? DateTime.now()).toLocal();
+  final bool isSunday = today.weekday == DateTime.sunday;
+
+  final List<ClinicLocationInfo> locations = <ClinicLocationInfo>[
+    ClinicLocationInfo(
+      id: 'loc-rs-oen',
+      nama: 'RS DR. OEN SOLO BARU',
+      jenisLabel: 'Rumah Sakit Rujukan',
+      isPrimaryClinic: false,
+      isReferralHospital: true,
+      alamatLengkap: 'Jl. Kompleks Perumahan Solo Baru, Grogol, Sukoharjo',
+      patokan: 'Sebelah The Park Mall Solo Baru (masuk gerbang lobi utama)',
+      jarakTempuh: '± 12 menit dari rumah (4,5 km)',
+      jamPraktik: 'Poli Saraf: Senin–Sabtu, Pagi 08:00–11:00 • Siang 13:00–15:00 WIB',
+      bukaHariIni: !isSunday,
+      telepon: '0271-620220',
+      fasilitasLansia: const <String>[
+        'Lift pasien ke poli',
+        'Petugas kursi roda di lobi',
+        'Loket prioritas lansia BPJS',
+      ],
+      preselectedFacilityId: 'fac-rs-oen',
+    ),
+  ];
+
+  FktpDirectoryItem? matchedFktp;
+  for (final FktpDirectoryItem item in fktpChoices) {
+    if (item.nama == patient.faskesPertama) {
+      matchedFktp = item;
+      break;
+    }
+  }
+
+  locations.insert(
+    0,
+    ClinicLocationInfo(
+      id: matchedFktp?.id ?? 'loc-primary-clinic',
+      nama: patient.faskesPertama,
+      jenisLabel: 'Klinik Utama Anda',
+      isPrimaryClinic: true,
+      isReferralHospital: false,
+      alamatLengkap: matchedFktp?.alamat ?? patient.alamatFaskes,
+      patokan: matchedFktp?.patokan.isNotEmpty == true
+          ? matchedFktp!.patokan
+          : 'Klinik terdaftar di kartu JKN Anda',
+      jarakTempuh: matchedFktp?.jarakTempuh.isNotEmpty == true
+          ? matchedFktp!.jarakTempuh
+          : 'Klinik utama terdekat pilihan Anda',
+      jamPraktik: matchedFktp?.jamPraktik ?? 'Senin–Sabtu: 08:00–11:30 & 16:00–19:00 WIB',
+      bukaHariIni: !isSunday && (matchedFktp?.bukaHariIni ?? true),
+      telepon: patient.teleponFaskes,
+      fasilitasLansia: matchedFktp?.fasilitasLansia.isNotEmpty == true
+          ? matchedFktp!.fasilitasLansia
+          : const <String>['Lantai 1 tanpa tangga', 'Loket ramah lansia'],
+      preselectedFacilityId: 'fac-dr-salman',
+    ),
+  );
+
+  for (final FktpDirectoryItem item in fktpChoices) {
+    if (item.nama == patient.faskesPertama) continue;
+    locations.add(
+      ClinicLocationInfo(
+        id: item.id,
+        nama: item.nama,
+        jenisLabel: 'Klinik / Puskesmas Mitra BPJS',
+        isPrimaryClinic: false,
+        isReferralHospital: false,
+        alamatLengkap: item.alamat,
+        patokan: item.patokan,
+        jarakTempuh: item.jarakTempuh,
+        jamPraktik: item.jamPraktik,
+        bukaHariIni: !isSunday || item.id == 'fktp-klinik-sentosa',
+        telepon: item.telepon,
+        fasilitasLansia: item.fasilitasLansia,
+      ),
+    );
+  }
+
+  return locations;
+}
 
 List<FacilityOption> buildFacilitiesForPatient(Patient patient) {
   return [

@@ -89,7 +89,10 @@ class StorageService {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) return createDefaultAccountState();
-      return AccountState.fromJson(decoded);
+      final AccountState loaded = AccountState.fromJson(decoded);
+      return loaded.copyWith(
+        emergencyContacts: normalizeEmergencyContacts(loaded.emergencyContacts),
+      );
     } catch (_) {
       return createDefaultAccountState();
     }

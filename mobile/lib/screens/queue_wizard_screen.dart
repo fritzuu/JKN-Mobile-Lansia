@@ -29,6 +29,7 @@ class _QueueWizardScreenState extends State<QueueWizardScreen> {
   int _step = 1;
   bool _showFamilyPicker = false;
   bool _showWideCalendar = false;
+  bool _showComplaintPicker = false;
   int _weekOffset = 0;
 
   late String _selectedPatientId;
@@ -37,13 +38,41 @@ class _QueueWizardScreenState extends State<QueueWizardScreen> {
   String _selectedSession = '';
   String _selectedComplaint = symptomChips.first;
 
+  String _cachedDayStamp = '';
+  bool? _cachedHariIniTutup;
+  List<DayOption>? _cachedQuickDays;
+  List<String>? _cachedWeekLabels;
+  final Map<int, List<DayOption>> _cachedWeekDays = <int, List<DayOption>>{};
+
+  String _todayStamp() {
+    final DateTime now = DateTime.now().toLocal();
+    return '${now.year}-${now.month}-${now.day}';
+  }
+
+  void _invalidateDateCachesIfNewDay() {
+    final String stamp = _todayStamp();
+    if (_cachedDayStamp != stamp) {
+      _cachedDayStamp = stamp;
+      _cachedQuickDays = null;
+      _cachedWeekLabels = null;
+      _cachedWeekDays.clear();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _selectedPatientId = widget.controller.patient.id;
     final List<FacilityOption> facilities = widget.controller.availableFacilities;
-    _selectedFacilityId = facilities.first.id;
-    _selectedSession = facilities.first.jamBuka.first;
+    final String? preselected = widget.controller.preselectedFacilityId;
+    final FacilityOption initialFacility = preselected != null
+        ? facilities.firstWhere(
+            (FacilityOption f) => f.id == preselected,
+            orElse: () => facilities.first,
+          )
+        : facilities.first;
+    _selectedFacilityId = initialFacility.id;
+    _selectedSession = initialFacility.jamBuka.first;
     _ensureValidQuickDay();
   }
 
@@ -63,7 +92,28 @@ class _QueueWizardScreenState extends State<QueueWizardScreen> {
     );
   }
 
-  List<DayOption> get _quickDays => buildDayOptions(_currentFacility.hariIniTutup);
+  List<DayOption> get _quickDays {
+    _invalidateDateCachesIfNewDay();
+    final bool closed = _currentFacility.hariIniTutup;
+    if (_cachedQuickDays != null && _cachedHariIniTutup == closed) {
+      return _cachedQuickDays!;
+    }
+    _cachedHariIniTutup = closed;
+    return _cachedQuickDays = buildDayOptions(closed);
+  }
+
+  List<String> get _weekLabels {
+    _invalidateDateCachesIfNewDay();
+    return _cachedWeekLabels ??= buildWeekLabels();
+  }
+
+  List<DayOption> _weekDaysFor(int offset) {
+    _invalidateDateCachesIfNewDay();
+    return _cachedWeekDays.putIfAbsent(
+      offset,
+      () => buildWeekDateOptions(offset),
+    );
+  }
 
   void _ensureValidQuickDay() {
     final List<DayOption> days = _quickDays;
@@ -79,14 +129,23 @@ class _QueueWizardScreenState extends State<QueueWizardScreen> {
     }
   }
 
-  DayOption get _resolvedSelectedDay =>
-      findDayOptionById(_selectedDayId, _currentFacility.hariIniTutup);
+  DayOption get _resolvedSelectedDay {
+    for (final DayOption d in _quickDays) {
+      if (d.id == _selectedDayId) return d;
+    }
+    for (int week = 0; week <= maxWeekOffset; week++) {
+      for (final DayOption d in _weekDaysFor(week)) {
+        if (d.id == _selectedDayId) return d;
+      }
+    }
+    return _quickDays.length > 1 ? _quickDays[1] : _quickDays.first;
+  }
 
   @override
   Widget build(BuildContext context) {
     final JknPalette palette = widget.palette;
     final List<Patient> members = widget.controller.account.familyMembers;
-    final List<String> dynamicWeekLabels = buildWeekLabels();
+    final List<String> dynamicWeekLabels = _weekLabels;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
@@ -340,18 +399,46 @@ class _QueueWizardScreenState extends State<QueueWizardScreen> {
                 ],
 
                 SizedBox(height: palette.sectionSpacing),
-                Text('Keperluan Berobat (Opsional):', style: palette.cardTitleStyle),
-                SizedBox(height: palette.itemSpacing),
-                for (int i = 0; i < symptomChips.length; i++) ...<Widget>[
-                  ElderChoiceCard(
-                    title: symptomChips[i],
-                    selected: symptomChips[i] == _selectedComplaint,
-                    palette: palette,
-                    onTap: () =>
-                        setState(() => _selectedComplaint = symptomChips[i]),
-                  ),
-                  if (i < symptomChips.length - 1)
-                    SizedBox(height: palette.itemSpacing),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: palette.itemSpacing,
+                  runSpacing: palette.itemSpacing,
+                  children: <Widget>[
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text('Keperluan Berobat:', style: palette.mutedStyle(16)),
+                        const SizedBox(height: 2),
+                        Text(_selectedComplaint, style: palette.cardTitleStyle),
+                      ],
+                    ),
+                    ElderCompactButton(
+                      label: _showComplaintPicker ? 'Tutup' : 'Ubah',
+                      icon: Icons.edit_rounded,
+                      palette: palette,
+                      tone: ElderCompactTone.primarySoft,
+                      onPressed: () => setState(
+                        () => _showComplaintPicker = !_showComplaintPicker,
+                      ),
+                    ),
+                  ],
+                ),
+                if (_showComplaintPicker) ...<Widget>[
+                  SizedBox(height: palette.itemSpacing),
+                  for (int i = 0; i < symptomChips.length; i++) ...<Widget>[
+                    ElderChoiceCard(
+                      title: symptomChips[i],
+                      selected: symptomChips[i] == _selectedComplaint,
+                      palette: palette,
+                      onTap: () => setState(() {
+                        _selectedComplaint = symptomChips[i];
+                        _showComplaintPicker = false;
+                      }),
+                    ),
+                    if (i < symptomChips.length - 1)
+                      SizedBox(height: palette.itemSpacing),
+                  ],
                 ],
               ],
             ),
@@ -471,7 +558,7 @@ class _QueueWizardScreenState extends State<QueueWizardScreen> {
   }
 
   Widget _buildWideDatePicker(JknPalette palette, List<String> dynamicWeekLabels) {
-    final List<DayOption> weekDays = buildWeekDateOptions(_weekOffset);
+    final List<DayOption> weekDays = _weekDaysFor(_weekOffset);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[

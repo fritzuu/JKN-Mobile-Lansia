@@ -32,24 +32,12 @@ class HelpSosScreen extends StatefulWidget {
 class _HelpSosScreenState extends State<HelpSosScreen> {
   late int _subTab;
 
-  bool _showContactForm = false;
-  EmergencyContact? _editingContact;
-  final TextEditingController _nameCtrl = TextEditingController();
-  String _relation = 'Anak';
-  final TextEditingController _phoneCtrl = TextEditingController();
-  bool _markPrimary = false;
+  bool _manageContactsMode = false;
 
   final List<bool?> _answers = <bool?>[null, null, null, null];
   bool _showScreeningForm = true;
 
   String? _openFaqId;
-
-  static const List<String> _relationChips = <String>[
-    'Anak',
-    'Pasangan',
-    'Dokter',
-    'Tetangga',
-  ];
 
   static const List<String> _screeningQuestions = <String>[
     'Apakah 1 bulan terakhir tekanan darah Anda sering tinggi (≥ 140/90)?',
@@ -76,8 +64,6 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
 
   @override
   void dispose() {
-    _nameCtrl.dispose();
-    _phoneCtrl.dispose();
     super.dispose();
   }
 
@@ -93,26 +79,31 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
     }
   }
 
-  void _openAddContact() {
-    setState(() {
-      _editingContact = null;
-      _nameCtrl.clear();
-      _relation = 'Anak';
-      _phoneCtrl.clear();
-      _markPrimary = false;
-      _showContactForm = true;
-    });
-  }
-
-  void _openEditContact(EmergencyContact contact) {
-    setState(() {
-      _editingContact = contact;
-      _nameCtrl.text = contact.nama;
-      _relation = contact.hubungan;
-      _phoneCtrl.text = contact.nomorHp;
-      _markPrimary = contact.utama;
-      _showContactForm = true;
-    });
+  Future<void> _openContactSheet(
+    BuildContext context, {
+    EmergencyContact? editingContact,
+    required int totalContacts,
+  }) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext sheetContext) {
+        return ListenableBuilder(
+          listenable: widget.controller,
+          builder: (_, _) {
+            final JknPalette livePalette = JknPalette.fromPrefs(widget.controller.prefs);
+            return _EmergencyContactFormSheet(
+              palette: livePalette,
+              controller: widget.controller,
+              editingContact: editingContact,
+              totalContacts: totalContacts,
+            );
+          },
+        );
+      },
+    );
   }
 
   Future<void> _confirmAndDial(
@@ -212,282 +203,360 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
   }
 
   Widget _buildDaruratTab(BuildContext context, JknPalette palette) {
-    final List<EmergencyContact> contacts = widget.controller.account.emergencyContacts;
+    final List<EmergencyContact> contacts =
+        normalizeEmergencyContacts(widget.controller.account.emergencyContacts);
+    final EmergencyContact? primaryContact = contacts.isNotEmpty ? contacts.first : null;
+    final List<EmergencyContact> secondaryContacts =
+        contacts.length > 1 ? contacts.sublist(1) : const <EmergencyContact>[];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: palette.itemSpacing,
-          runSpacing: palette.itemSpacing,
-          children: <Widget>[
-            Text(
-              'Kontak Darurat Anda (${contacts.length})',
-              style: palette.sectionTitleStyle,
-            ),
-            if (!_showContactForm)
-              ElderCompactButton(
-                key: const Key('sos-add-contact-button'),
-                label: 'Tambah Kontak',
-                icon: Icons.add_rounded,
-                palette: palette,
-                tone: ElderCompactTone.primarySoft,
-                onPressed: _openAddContact,
-              ),
-          ],
-        ),
-        SizedBox(height: palette.itemSpacing + 2),
-
-        if (_showContactForm) ...<Widget>[
+        // ZONA 1A: Kontak Keluarga Utama (#1 Hero Card)
+        if (primaryContact != null)
+          _buildContactCard(
+            context: context,
+            palette: palette,
+            contact: primaryContact,
+            totalContacts: contacts.length,
+            isPrimaryHero: true,
+          )
+        else
           ElderSectionCard(
             palette: palette,
-            borderColor: palette.primaryBlue,
+            borderColor: palette.amber,
             borderWidth: palette.activeBorderWidth,
+            backgroundColor: palette.warmAntiGlare ? const Color(0xFFFAF0D7) : const Color(0xFFFFFBEB),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
+                Text('Belum Ada Kontak Keluarga', style: palette.cardTitleStyle),
+                const SizedBox(height: 6),
                 Text(
-                  _editingContact == null
-                      ? 'Tambah Kontak Darurat Baru'
-                      : 'Ubah Kontak Darurat',
-                  style: palette.sectionTitleStyle,
+                  'Tambahkan nomor anak atau pendamping agar bisa ditelepon dengan 1 ketukan.',
+                  style: palette.bodyStyle(16),
                 ),
                 SizedBox(height: palette.itemSpacing + 2),
-                TextField(
-                  key: const Key('contact-name-input'),
-                  controller: _nameCtrl,
-                  style: palette.bodyStyle(17),
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'Nama Kontak',
-                    hintText: 'Contoh: Pak Joko / Mbak Rina',
-                  ),
-                ),
-                SizedBox(height: palette.itemSpacing + 2),
-                Text('Hubungan', style: palette.bodyStyle(16).copyWith(fontWeight: FontWeight.w800)),
-                SizedBox(height: palette.itemSpacing),
-                ElderSegmentedTabs<String>(
-                  selectedValue: _relation,
-                  palette: palette,
-                  onChanged: (String rel) => setState(() => _relation = rel),
-                  items: _relationChips
-                      .map(
-                        (String rel) => ElderSegmentedTabItem<String>(
-                          value: rel,
-                          label: rel,
-                        ),
-                      )
-                      .toList(),
-                ),
-                SizedBox(height: palette.itemSpacing + 2),
-                TextField(
-                  key: const Key('contact-phone-input'),
-                  controller: _phoneCtrl,
-                  style: palette.tabularNumberStyle(baseSize: 17, weight: FontWeight.w700),
-                  onChanged: (_) => setState(() {}),
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Nomor HP / WA',
-                    hintText: 'Contoh: 0812-3344-5566',
-                  ),
-                ),
-                SizedBox(height: palette.itemSpacing + 2),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        'Jadikan Kontak Utama (Paling Atas)',
-                        style: palette.bodyStyle(16),
-                      ),
-                    ),
-                    Switch(
-                      value: _markPrimary,
-                      onChanged: (bool val) => setState(() => _markPrimary = val),
-                      activeThumbColor: palette.primaryBlue,
-                    ),
-                  ],
-                ),
-                SizedBox(height: palette.itemSpacing + 2),
-                if (_nameCtrl.text.trim().isEmpty || _phoneCtrl.text.trim().isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Text(
-                      'Isi Nama Kontak dan Nomor HP agar dapat disimpan.',
-                      style: palette.bodyStyle(16).copyWith(color: palette.dangerRed),
-                    ),
-                  ),
                 AccessibleButton(
-                  key: const Key('contact-save-button'),
-                  label: 'Simpan Kontak Darurat',
-                  icon: Icons.check_circle_rounded,
+                  key: const Key('sos-empty-add-contact-button'),
+                  label: 'Tambah Kontak Utama Sekarang',
+                  icon: Icons.person_add_alt_1_rounded,
                   palette: palette,
                   variant: AccessibleButtonVariant.primary,
-                  onPressed: (_nameCtrl.text.trim().isNotEmpty &&
-                          _phoneCtrl.text.trim().isNotEmpty)
-                      ? () async {
-                          if (_editingContact == null) {
-                            await widget.controller.addEmergencyContact(
-                              nama: _nameCtrl.text,
-                              hubungan: _relation,
-                              nomorHp: _phoneCtrl.text,
-                              utama: _markPrimary,
-                            );
-                          } else {
-                            await widget.controller.updateEmergencyContact(
-                              _editingContact!.copyWith(
-                                nama: _nameCtrl.text.trim(),
-                                hubungan: _relation,
-                                nomorHp: _phoneCtrl.text.trim(),
-                                utama: _markPrimary,
-                              ),
-                            );
-                          }
-                          if (mounted) setState(() => _showContactForm = false);
-                        }
-                      : null,
-                ),
-                SizedBox(height: palette.itemSpacing),
-                AccessibleButton(
-                  label: 'Batal',
-                  palette: palette,
-                  variant: AccessibleButtonVariant.secondary,
-                  onPressed: () => setState(() => _showContactForm = false),
+                  onPressed: () => _openContactSheet(context, totalContacts: 0),
                 ),
               ],
             ),
           ),
-          SizedBox(height: palette.sectionSpacing),
-        ],
 
-        for (int i = 0; i < contacts.length; i++) ...<Widget>[
-          Builder(
-            builder: (BuildContext context) {
-              final EmergencyContact contact = contacts[i];
-              return ElderSectionCard(
+        SizedBox(height: palette.sectionSpacing),
+
+        // ZONA 1B: Jalur Darurat Resmi (119 paling atas, 165 di bawahnya)
+        ElderSectionCard(
+          palette: palette,
+          borderColor: palette.dangerRed,
+          borderWidth: palette.activeBorderWidth,
+          backgroundColor: palette.warmAntiGlare ? const Color(0xFFFAE6E6) : const Color(0xFFFEF2F2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(
+                'Layanan Darurat Resmi 24 Jam',
+                style: palette.cardTitleStyle.copyWith(color: palette.dangerRed),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Jika sesak napas, nyeri dada, pingsan, atau butuh ambulans segera:',
+                style: palette.bodyStyle(16),
+              ),
+              SizedBox(height: palette.itemSpacing + 2),
+              AccessibleButton(
+                key: const Key('sos-call-119-button'),
+                label: 'DARURAT MEDIS / IGD (119)',
+                icon: Icons.emergency_rounded,
                 palette: palette,
-                borderColor: contact.utama ? palette.emerald : palette.border,
-                borderWidth:
-                    contact.utama ? palette.activeBorderWidth : palette.borderWidth,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: <Widget>[
-                        Text(
-                          '${contact.nama} (${contact.hubungan})',
-                          style: palette.cardTitleStyle,
-                        ),
-                        if (contact.utama)
-                          StatusBadge(
-                            label: 'Kontak Utama',
-                            palette: palette,
-                            tone: StatusTone.success,
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      contact.nomorHp,
-                      style: palette.tabularNumberStyle(
-                        baseSize: 17,
-                        weight: FontWeight.w700,
-                      ),
-                    ),
-                    SizedBox(height: palette.itemSpacing + 2),
-                    AccessibleButton(
-                      key: Key('call-contact-${contact.id}'),
-                      label: 'Telepon ${contact.nama}',
-                      icon: Icons.call_rounded,
-                      palette: palette,
-                      variant: contact.utama
-                          ? AccessibleButtonVariant.primary
-                          : AccessibleButtonVariant.amber,
-                      onPressed: () =>
-                          _confirmAndDial(context, palette, contact.nama, contact.nomorHp),
-                    ),
-                    SizedBox(height: palette.itemSpacing),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        if (!contact.utama) ...<Widget>[
-                          ElderCompactButton(
-                            label: 'Jadikan Kontak Utama',
-                            icon: Icons.star_outline_rounded,
-                            palette: palette,
-                            fullWidth: true,
-                            tone: ElderCompactTone.primarySoft,
-                            onPressed: () =>
-                                widget.controller.setPrimaryContact(contact.id),
-                          ),
-                          SizedBox(height: palette.itemSpacing),
-                        ],
-                        Row(
-                          children: <Widget>[
-                            Expanded(
-                              child: ElderCompactButton(
-                                key: Key('edit-contact-${contact.id}'),
-                                label: 'Ubah',
-                                icon: Icons.edit_rounded,
-                                palette: palette,
-                                fullWidth: true,
-                                tone: ElderCompactTone.neutral,
-                                onPressed: () => _openEditContact(contact),
-                              ),
-                            ),
-                            SizedBox(width: palette.itemSpacing),
-                            Expanded(
-                              child: ElderCompactButton(
-                                key: Key('delete-contact-${contact.id}'),
-                                label: 'Hapus',
-                                icon: Icons.delete_outline_rounded,
-                                palette: palette,
-                                fullWidth: true,
-                                tone: ElderCompactTone.dangerSoft,
-                                onPressed: () =>
-                                    _deleteWithConfirm(context, palette, contact),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
+                variant: AccessibleButtonVariant.danger,
+                onPressed: () => _confirmAndDial(
+                  context,
+                  palette,
+                  'Darurat Ambulans / IGD 119',
+                  '119',
                 ),
-              );
-            },
+              ),
+              SizedBox(height: palette.itemSpacing),
+              AccessibleButton(
+                key: const Key('sos-call-165-button'),
+                label: 'Hubungi BPJS Resmi (165)',
+                icon: Icons.headset_mic_rounded,
+                palette: palette,
+                variant: AccessibleButtonVariant.amber,
+                onPressed: () =>
+                    _confirmAndDial(context, palette, 'BPJS Care Center 165', '165'),
+              ),
+            ],
+          ),
+        ),
+
+        SizedBox(height: palette.sectionSpacing),
+
+        // ZONA 2: Daftar Kontak Cadangan (tanpa clutter Ubah/Hapus di mode normal)
+        Text(
+          'Kontak Cadangan (${secondaryContacts.length})',
+          style: palette.sectionTitleStyle,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Dihubungi apabila kontak utama sedang tidak menjawab.',
+          style: palette.mutedStyle(16),
+        ),
+        SizedBox(height: palette.itemSpacing + 2),
+
+        if (_manageContactsMode) ...<Widget>[
+          ElderSectionCard(
+            palette: palette,
+            borderColor: palette.primaryBlue,
+            borderWidth: palette.activeBorderWidth,
+            backgroundColor: palette.surfaceSoft,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  'Mode Atur Kontak Aktif',
+                  style: palette.cardTitleStyle.copyWith(color: palette.primaryBlue),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Anda dapat memindahkan kontak ke Prioritas #1, mengubah nomor, atau menghapus kontak.',
+                  style: palette.bodyStyle(16),
+                ),
+                SizedBox(height: palette.itemSpacing),
+                ElderCompactButton(
+                  key: const Key('sos-finish-manage-button'),
+                  label: 'Selesai Mengatur',
+                  icon: Icons.check_rounded,
+                  palette: palette,
+                  fullWidth: true,
+                  tone: ElderCompactTone.primarySoft,
+                  onPressed: () => setState(() => _manageContactsMode = false),
+                ),
+              ],
+            ),
           ),
           SizedBox(height: palette.itemSpacing + 2),
         ],
 
-        AccessibleButton(
-          key: const Key('sos-call-165-button'),
-          label: 'Hubungi BPJS Resmi (165)',
-          icon: Icons.headset_mic_rounded,
-          palette: palette,
-          variant: AccessibleButtonVariant.amber,
-          onPressed: () =>
-              _confirmAndDial(context, palette, 'BPJS Care Center 165', '165'),
-        ),
+        if (secondaryContacts.isEmpty)
+          ElderSectionCard(
+            palette: palette,
+            child: Text(
+              contacts.isEmpty
+                  ? 'Belum ada kontak cadangan tersimpan.'
+                  : 'Baru ada 1 kontak utama. Anda atau pendamping dapat menambah kontak cadangan di bawah.',
+              style: palette.bodyStyle(16),
+            ),
+          )
+        else
+          for (final EmergencyContact contact in secondaryContacts) ...<Widget>[
+            _buildContactCard(
+              context: context,
+              palette: palette,
+              contact: contact,
+              totalContacts: contacts.length,
+              isPrimaryHero: false,
+            ),
+            SizedBox(height: palette.itemSpacing + 2),
+          ],
+
         SizedBox(height: palette.itemSpacing),
-        AccessibleButton(
-          key: const Key('sos-call-119-button'),
-          label: 'Darurat Medis / IGD (119)',
-          icon: Icons.emergency_rounded,
+
+        // ZONA 3: Kontrol Tambah & Mode Kelola Terpisah (Ramah Pendamping)
+        ElderSectionCard(
           palette: palette,
-          variant: AccessibleButtonVariant.danger,
-          onPressed: () => _confirmAndDial(
-            context,
-            palette,
-            'Darurat Ambulans / IGD 119',
-            '119',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(
+                'Pengaturan Daftar Kontak',
+                style: palette.cardTitleStyle,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Kelola daftar keluarga agar panggilan darurat tetap rapi dan bebas salah tekan.',
+                style: palette.mutedStyle(16),
+              ),
+              SizedBox(height: palette.itemSpacing + 2),
+              ElderCompactButton(
+                key: const Key('sos-add-contact-button'),
+                label: 'Tambah Kontak Keluarga',
+                icon: Icons.person_add_alt_1_rounded,
+                palette: palette,
+                fullWidth: true,
+                tone: ElderCompactTone.primarySoft,
+                onPressed: () => _openContactSheet(context, totalContacts: contacts.length),
+              ),
+              if (contacts.isNotEmpty) ...<Widget>[
+                SizedBox(height: palette.itemSpacing),
+                ElderCompactButton(
+                  key: const Key('sos-toggle-manage-button'),
+                  label: _manageContactsMode
+                      ? 'Selesai Mengatur Kontak'
+                      : 'Atur / Ubah Kontak',
+                  icon: _manageContactsMode ? Icons.check_rounded : Icons.tune_rounded,
+                  palette: palette,
+                  fullWidth: true,
+                  tone: _manageContactsMode
+                      ? ElderCompactTone.emeraldSoft
+                      : ElderCompactTone.neutral,
+                  onPressed: () => setState(() => _manageContactsMode = !_manageContactsMode),
+                ),
+              ],
+            ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildContactCard({
+    required BuildContext context,
+    required JknPalette palette,
+    required EmergencyContact contact,
+    required int totalContacts,
+    required bool isPrimaryHero,
+  }) {
+    return ElderSectionCard(
+      key: Key('contact-card-${contact.id}'),
+      palette: palette,
+      borderColor: isPrimaryHero ? palette.emerald : palette.border,
+      borderWidth: isPrimaryHero ? palette.activeBorderWidth : palette.borderWidth,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (isPrimaryHero) ...<Widget>[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                StatusBadge(
+                  label: 'PRIORITAS #1 • KONTAK UTAMA',
+                  icon: Icons.verified_user_rounded,
+                  palette: palette,
+                  tone: StatusTone.success,
+                ),
+              ],
+            ),
+            SizedBox(height: palette.itemSpacing),
+          ],
+          Text(
+            '${contact.nama} (${contact.hubungan})',
+            style: isPrimaryHero ? palette.sectionTitleStyle : palette.cardTitleStyle,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            contact.nomorHp,
+            style: palette.tabularNumberStyle(
+              baseSize: isPrimaryHero ? 19 : 17,
+              weight: FontWeight.w800,
+            ),
+          ),
+          if (isPrimaryHero) ...<Widget>[
+            const SizedBox(height: 4),
+            Text(
+              'Ketuk tombol di bawah untuk langsung menelepon keluarga utama.',
+              style: palette.mutedStyle(16),
+            ),
+          ],
+          SizedBox(height: palette.itemSpacing + 2),
+          AccessibleButton(
+            key: Key('call-contact-${contact.id}'),
+            label: isPrimaryHero
+                ? 'Telepon ${contact.nama} Sekarang'
+                : 'Telepon ${contact.nama}',
+            icon: Icons.call_rounded,
+            palette: palette,
+            variant: isPrimaryHero
+                ? AccessibleButtonVariant.primary
+                : AccessibleButtonVariant.amber,
+            onPressed: () => _confirmAndDial(context, palette, contact.nama, contact.nomorHp),
+          ),
+          if (_manageContactsMode) ...<Widget>[
+            SizedBox(height: palette.itemSpacing + 2),
+            if (!contact.utama) ...<Widget>[
+              ElderCompactButton(
+                key: Key('set-primary-${contact.id}'),
+                label: 'Jadikan Prioritas #1 (Pindah ke Atas)',
+                icon: Icons.vertical_align_top_rounded,
+                palette: palette,
+                fullWidth: true,
+                tone: ElderCompactTone.primarySoft,
+                onPressed: () => widget.controller.setPrimaryContact(contact.id),
+              ),
+              SizedBox(height: palette.itemSpacing),
+            ],
+            if (palette.isJumbo)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  ElderCompactButton(
+                    key: Key('edit-contact-${contact.id}'),
+                    label: 'Ubah Data',
+                    icon: Icons.edit_rounded,
+                    palette: palette,
+                    fullWidth: true,
+                    tone: ElderCompactTone.neutral,
+                    onPressed: () => _openContactSheet(
+                      context,
+                      editingContact: contact,
+                      totalContacts: totalContacts,
+                    ),
+                  ),
+                  SizedBox(height: palette.itemSpacing),
+                  ElderCompactButton(
+                    key: Key('delete-contact-${contact.id}'),
+                    label: 'Hapus',
+                    icon: Icons.delete_outline_rounded,
+                    palette: palette,
+                    fullWidth: true,
+                    tone: ElderCompactTone.dangerSoft,
+                    onPressed: () => _deleteWithConfirm(context, palette, contact),
+                  ),
+                ],
+              )
+            else
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: ElderCompactButton(
+                      key: Key('edit-contact-${contact.id}'),
+                      label: 'Ubah Data',
+                      icon: Icons.edit_rounded,
+                      palette: palette,
+                      fullWidth: true,
+                      tone: ElderCompactTone.neutral,
+                      onPressed: () => _openContactSheet(
+                        context,
+                        editingContact: contact,
+                        totalContacts: totalContacts,
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: palette.itemSpacing),
+                  Expanded(
+                    child: ElderCompactButton(
+                      key: Key('delete-contact-${contact.id}'),
+                      label: 'Hapus',
+                      icon: Icons.delete_outline_rounded,
+                      palette: palette,
+                      fullWidth: true,
+                      tone: ElderCompactTone.dangerSoft,
+                      onPressed: () => _deleteWithConfirm(context, palette, contact),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -722,6 +791,389 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
           if (i < simpleFaqs.length - 1) SizedBox(height: palette.itemSpacing + 2),
         ],
       ],
+    );
+  }
+}
+
+class _EmergencyContactFormSheet extends StatefulWidget {
+  const _EmergencyContactFormSheet({
+    required this.palette,
+    required this.controller,
+    required this.editingContact,
+    required this.totalContacts,
+  });
+
+  final JknPalette palette;
+  final JknController controller;
+  final EmergencyContact? editingContact;
+  final int totalContacts;
+
+  @override
+  State<_EmergencyContactFormSheet> createState() => _EmergencyContactFormSheetState();
+}
+
+class _EmergencyContactFormSheetState extends State<_EmergencyContactFormSheet> {
+  static const List<String> _baseRelations = <String>[
+    'Anak',
+    'Pasangan',
+    'Dokter',
+    'Tetangga / RT',
+  ];
+
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _phoneCtrl;
+  late final List<String> _relationOptions;
+  late String _relation;
+  late bool _markPrimary;
+  String? _errorText;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final EmergencyContact? editing = widget.editingContact;
+    _nameCtrl = TextEditingController(text: editing?.nama ?? '');
+    _phoneCtrl = TextEditingController(text: editing?.nomorHp ?? '');
+
+    final String initialRaw = (editing?.hubungan ?? 'Anak').trim();
+    final String normalizedRelation = switch (initialRaw.toLowerCase()) {
+      'tetangga' || 'tetangga / ketua rt' || 'tetangga / rt' => 'Tetangga / RT',
+      _ => initialRaw.isEmpty ? 'Anak' : initialRaw,
+    };
+    _relationOptions = <String>[
+      ..._baseRelations,
+      if (!_baseRelations.contains(normalizedRelation)) normalizedRelation,
+    ];
+    _relation = normalizedRelation;
+    _markPrimary = editing?.utama ?? (widget.totalContacts == 0);
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    super.dispose();
+  }
+
+  String? _validateInputs() {
+    final String cleanName = _nameCtrl.text.trim();
+    if (cleanName.length < 2) {
+      return 'Isi nama kontak minimal 2 huruf (contoh: Ibu Sari).';
+    }
+    final String cleanPhone = _phoneCtrl.text.trim();
+    final String digitsOnly = cleanPhone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digitsOnly.length < 8 || digitsOnly.length > 16) {
+      return 'Masukkan nomor HP atau telepon yang benar (8–16 angka).';
+    }
+    return null;
+  }
+
+  Future<void> _handleSave() async {
+    if (_saving) return;
+    final String? validationError = _validateInputs();
+    if (validationError != null) {
+      setState(() => _errorText = validationError);
+      return;
+    }
+
+    setState(() {
+      _saving = true;
+      _errorText = null;
+    });
+
+    final EmergencyContact? editing = widget.editingContact;
+    if (editing == null) {
+      await widget.controller.addEmergencyContact(
+        nama: _nameCtrl.text.trim(),
+        hubungan: _relation,
+        nomorHp: _phoneCtrl.text.trim(),
+        utama: _markPrimary,
+      );
+    } else {
+      await widget.controller.updateEmergencyContact(
+        editing.copyWith(
+          nama: _nameCtrl.text.trim(),
+          hubungan: _relation,
+          nomorHp: _phoneCtrl.text.trim(),
+          utama: _markPrimary,
+        ),
+      );
+    }
+
+    if (mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  Widget _buildRelationGrid(JknPalette palette) {
+    final List<Widget> rows = <Widget>[];
+    if (palette.isJumbo) {
+      for (final String rel in _relationOptions) {
+        rows.add(
+          _RelationOptionTile(
+            label: rel,
+            selected: _relation == rel,
+            palette: palette,
+            onTap: () => setState(() => _relation = rel),
+          ),
+        );
+        if (rel != _relationOptions.last) {
+          rows.add(SizedBox(height: palette.itemSpacing));
+        }
+      }
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
+    }
+
+    for (int i = 0; i < _relationOptions.length; i += 2) {
+      final String first = _relationOptions[i];
+      final String? second =
+          (i + 1 < _relationOptions.length) ? _relationOptions[i + 1] : null;
+      rows.add(
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: _RelationOptionTile(
+                label: first,
+                selected: _relation == first,
+                palette: palette,
+                onTap: () => setState(() => _relation = first),
+              ),
+            ),
+            SizedBox(width: palette.itemSpacing),
+            Expanded(
+              child: second == null
+                  ? const SizedBox.shrink()
+                  : _RelationOptionTile(
+                      label: second,
+                      selected: _relation == second,
+                      palette: palette,
+                      onTap: () => setState(() => _relation = second),
+                    ),
+            ),
+          ],
+        ),
+      );
+      if (i + 2 < _relationOptions.length) {
+        rows.add(SizedBox(height: palette.itemSpacing));
+      }
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final JknPalette palette = widget.palette;
+    final bool isEditingCurrentPrimary =
+        widget.editingContact?.utama == true && widget.totalContacts > 1;
+    final double bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: Container(
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(palette.cardRadius + 4)),
+          border: Border.all(color: palette.border, width: palette.borderWidth),
+        ),
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    widget.editingContact == null
+                        ? 'Tambah Kontak Keluarga'
+                        : 'Ubah Data: ${widget.editingContact!.nama}',
+                    style: palette.pageTitleStyle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: 'Tutup',
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    backgroundColor: palette.surfaceSoft,
+                  ),
+                  icon: Icon(Icons.close_rounded, color: palette.textPrimary),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Isi nama dan nomor yang mudah dihubungi saat keadaan mendesak.',
+              style: palette.mutedStyle(16),
+            ),
+            SizedBox(height: palette.sectionSpacing),
+
+            if (_errorText != null) ...<Widget>[
+              Container(
+                key: const Key('contact-form-error'),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: palette.warmAntiGlare ? const Color(0xFFFAE6E6) : const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(palette.controlRadius),
+                  border: Border.all(color: palette.dangerRed, width: palette.activeBorderWidth),
+                ),
+                child: Text(
+                  _errorText!,
+                  style: palette.bodyStyle(16).copyWith(
+                        color: palette.dangerRed,
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+              ),
+              SizedBox(height: palette.itemSpacing + 2),
+            ],
+
+            TextField(
+              key: const Key('contact-name-input'),
+              controller: _nameCtrl,
+              style: palette.bodyStyle(17),
+              textInputAction: TextInputAction.next,
+              onChanged: (_) {
+                if (_errorText != null) setState(() => _errorText = null);
+              },
+              decoration: const InputDecoration(
+                labelText: 'Nama Panggilan / Lengkap',
+                hintText: 'Contoh: Ibu Sari / Mas Andi',
+              ),
+            ),
+            SizedBox(height: palette.sectionSpacing),
+
+            Text(
+              'Hubungan dengan Pasien',
+              style: palette.bodyStyle(16).copyWith(fontWeight: FontWeight.w800),
+            ),
+            SizedBox(height: palette.itemSpacing),
+            _buildRelationGrid(palette),
+            SizedBox(height: palette.sectionSpacing),
+
+            TextField(
+              key: const Key('contact-phone-input'),
+              controller: _phoneCtrl,
+              style: palette.tabularNumberStyle(baseSize: 17, weight: FontWeight.w700),
+              keyboardType: TextInputType.phone,
+              onChanged: (_) {
+                if (_errorText != null) setState(() => _errorText = null);
+              },
+              decoration: const InputDecoration(
+                labelText: 'Nomor HP / Telepon',
+                hintText: 'Contoh: 0812-3344-5566',
+              ),
+            ),
+            SizedBox(height: palette.sectionSpacing),
+
+            if (isEditingCurrentPrimary)
+              ElderChoiceCard(
+                key: const Key('contact-primary-locked-card'),
+                title: 'Sedang Menjadi Kontak Utama (#1)',
+                subtitle:
+                    'Untuk memindahkan prioritas utama, tekan "Jadikan Prioritas #1" pada kontak lain.',
+                badgeLabel: 'UTAMA #1',
+                badgeTone: StatusTone.success,
+                icon: Icons.verified_user_rounded,
+                selected: true,
+                palette: palette,
+                onTap: () {},
+              )
+            else
+              ElderChoiceCard(
+                key: const Key('contact-primary-choice'),
+                title: 'Jadikan Kontak Utama (#1)',
+                subtitle: 'Selalu tampil paling atas untuk panggilan darurat 1 ketukan.',
+                badgeLabel: _markPrimary ? 'PRIORITAS #1' : null,
+                badgeTone: StatusTone.success,
+                icon: Icons.star_rounded,
+                selected: _markPrimary,
+                palette: palette,
+                onTap: () => setState(() => _markPrimary = !_markPrimary),
+              ),
+
+            SizedBox(height: palette.sectionSpacing),
+            AccessibleButton(
+              key: const Key('contact-save-button'),
+              label: 'Simpan Kontak Darurat',
+              icon: Icons.check_circle_rounded,
+              palette: palette,
+              variant: AccessibleButtonVariant.primary,
+              onPressed: _saving ? null : _handleSave,
+            ),
+            SizedBox(height: palette.itemSpacing),
+            AccessibleButton(
+              label: 'Batal / Tutup',
+              palette: palette,
+              variant: AccessibleButtonVariant.secondary,
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RelationOptionTile extends StatelessWidget {
+  const _RelationOptionTile({
+    required this.label,
+    required this.selected,
+    required this.palette,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final JknPalette palette;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final BorderRadius radius = BorderRadius.circular(palette.controlRadius);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'Hubungan $label',
+      child: Material(
+        color: selected ? palette.primaryBlue : palette.surfaceSoft,
+        borderRadius: radius,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: Container(
+            constraints: BoxConstraints(minHeight: palette.minButtonHeight),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(
+                color: selected ? palette.deepNavy : palette.border,
+                width: selected ? palette.activeBorderWidth : palette.borderWidth,
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                if (selected) ...<Widget>[
+                  const Icon(Icons.check_circle_rounded, size: 18, color: Colors.white),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: palette.bodyStyle(16).copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: selected ? Colors.white : palette.textPrimary,
+                          height: 1.2,
+                        ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

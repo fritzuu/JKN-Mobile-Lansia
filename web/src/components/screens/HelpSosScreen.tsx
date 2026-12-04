@@ -106,15 +106,6 @@ export function HelpSosScreen({
 
       {activeSection === 'sos' ? (
         <div className="space-y-4">
-          <div className="rounded-3xl bg-[#FFFFFF] border border-[#CBD5E1] p-4 space-y-1.5 shadow-sm">
-            <h2 className={`${isEkstra ? 'text-[23px]' : 'text-[20px]'} font-extrabold text-[#0F172A]`}>
-              Kontak Keluarga &amp; Layanan Darurat
-            </h2>
-            <p className={`${bodySize} text-[#334155]`}>
-              Tambahkan nomor keluarga/dokter agar selalu siap dihubungi dengan satu ketukan.
-            </p>
-          </div>
-
           {callNotice ? (
             <div
               role="status"
@@ -141,45 +132,60 @@ export function HelpSosScreen({
                 forceDynamic: contact.id !== 'ec-ibu-sari',
               });
             }}
+            urgentServicesSlot={
+              <div
+                aria-label="Layanan Darurat Resmi 24 Jam"
+                className="rounded-3xl bg-[#FEF2F2] border-2 border-[#B91C1C] p-4 space-y-3 shadow-sm"
+              >
+                <div className="space-y-1">
+                  <h2
+                    className={`${isEkstra ? 'text-[22px]' : 'text-[19px]'} font-extrabold text-[#991B1B]`}
+                  >
+                    Layanan Darurat Resmi 24 Jam
+                  </h2>
+                  <p className={`${bodySize} text-[#1E293B]`}>
+                    Jika sesak napas, nyeri dada, pingsan, atau butuh ambulans segera:
+                  </p>
+                </div>
+
+                <AccessibleButton
+                  variant="danger"
+                  size="xl"
+                  isEkstra={isEkstra}
+                  icon={<Ambulance className="w-7 h-7" />}
+                  onClick={() => {
+                    triggerCallConfirm({
+                      label: 'Darurat Ambulans / IGD 119',
+                      number: '119',
+                      description:
+                        'Gunakan hanya untuk kondisi medis darurat. Menyambungkan ke layanan 119.',
+                      clipId: 'sos-call-emergency',
+                    });
+                  }}
+                >
+                  DARURAT MEDIS / IGD (119)
+                </AccessibleButton>
+
+                <AccessibleButton
+                  variant="amber"
+                  size="xl"
+                  isEkstra={isEkstra}
+                  icon={<Headphones className="w-7 h-7" />}
+                  onClick={() => {
+                    triggerCallConfirm({
+                      label: 'BPJS Care Center 165',
+                      number: '165',
+                      description:
+                        'Menghubungi layanan bantuan resmi BPJS Kesehatan 24 jam di nomor 165.',
+                      clipId: 'sos-call-bpjs',
+                    });
+                  }}
+                >
+                  Hubungi BPJS Resmi (165)
+                </AccessibleButton>
+              </div>
+            }
           />
-
-          <div className="space-y-3">
-            <AccessibleButton
-              variant="amber"
-              size="xl"
-              isEkstra={isEkstra}
-              icon={<Headphones className="w-7 h-7" />}
-              onClick={() => {
-                triggerCallConfirm({
-                  label: 'BPJS Care Center 165',
-                  number: '165',
-                  description:
-                    'Menghubungi layanan bantuan resmi BPJS Kesehatan 24 jam di nomor 165.',
-                  clipId: 'sos-call-bpjs',
-                });
-              }}
-            >
-              Hubungi BPJS Resmi (165)
-            </AccessibleButton>
-
-            <AccessibleButton
-              variant="danger"
-              size="xl"
-              isEkstra={isEkstra}
-              icon={<Ambulance className="w-7 h-7" />}
-              onClick={() => {
-                triggerCallConfirm({
-                  label: 'Darurat Ambulans / IGD 119',
-                  number: '119',
-                  description:
-                    'Gunakan hanya untuk kondisi medis darurat. Menyambungkan ke layanan 119.',
-                  clipId: 'sos-call-emergency',
-                });
-              }}
-            >
-              DARURAT MEDIS / IGD (119)
-            </AccessibleButton>
-          </div>
         </div>
       ) : null}
 

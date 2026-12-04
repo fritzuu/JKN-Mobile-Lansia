@@ -7,12 +7,23 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/mock_patient_data.dart';
 import '../models/jkn_models.dart';
 import '../services/biometric_service.dart';
+import '../services/medication_alarm_service.dart';
 import '../services/storage_service.dart';
 import '../services/tactile_service.dart';
 import '../services/voice_service.dart';
 
 /// Sub-screens opened on top of the main tab shell, preserving predictable Back behavior.
-enum SubScreen { none, kartu, daftarAntrean, tiket, panduanSos }
+enum SubScreen { none, kartu, daftarAntrean, tiket, panduanSos, lokasiKlinik }
+
+class StatusBannerData {
+  const StatusBannerData({
+    required this.message,
+    this.isError = false,
+  });
+
+  final String message;
+  final bool isError;
+}
 
 class _NavEntry {
   const _NavEntry({
@@ -36,17 +47,27 @@ class JknController extends ChangeNotifier {
     required this.voice,
     required this.tactile,
     BiometricService? biometric,
+    MedicationAlarmService? medicationAlarms,
     this.enablePlatformDialer = true,
   })  : biometric = biometric ?? BiometricService(enabledPlatformCalls: enablePlatformDialer),
+        medicationAlarms =
+            medicationAlarms ?? MedicationAlarmService(enabledPlatformCalls: enablePlatformDialer),
         _prefs = const ElderPrefs(),
         _account = createDefaultAccountState() {
-    voice.onSpeakingChanged = (_) => notifyListeners();
+    voice.onSpeakingChanged = (bool speaking) {
+      if (speakingNotifier.value != speaking) {
+        speakingNotifier.value = speaking;
+      }
+    };
+    this.medicationAlarms.onMarkedTakenFromNotification = _handleMarkedTakenFromNotification;
+    this.medicationAlarms.onOpenMedicationTabRequested = _handleOpenMedicationTab;
   }
 
   final StorageService storage;
   final VoiceService voice;
   final TactileService tactile;
   final BiometricService biometric;
+  final MedicationAlarmService medicationAlarms;
   final bool enablePlatformDialer;
 
   ElderPrefs _prefs;
@@ -59,11 +80,13 @@ class JknController extends ChangeNotifier {
   int _helpInitialSubTab = 0; // 0 = Darurat SOS, 1 = Cek Sehat, 2 = Panduan
   final List<_NavEntry> _history = <_NavEntry>[];
   int _ticketSequence = 0;
+  String? _preselectedFacilityId;
 
   bool _isLoading = false;
   bool _isElderSettingsOpen = false;
-  String? _bannerMessage;
-  bool _bannerIsError = false;
+  final ValueNotifier<StatusBannerData?> bannerNotifier =
+      ValueNotifier<StatusBannerData?>(null);
+  final ValueNotifier<bool> speakingNotifier = ValueNotifier<bool>(false);
   MedicationItem? _medUndoSnapshot;
   Timer? _medUndoTimer;
   Timer? _bannerTimer;
@@ -76,12 +99,14 @@ class JknController extends ChangeNotifier {
   SubScreen get subScreen => _subScreen;
   int get ticketInitialSubTab => _ticketInitialSubTab;
   int get helpInitialSubTab => _helpInitialSubTab;
+  String? get preselectedFacilityId => _preselectedFacilityId;
   bool get canGoBack => _history.isNotEmpty;
-  bool get isSpeaking => voice.isSpeaking;
+  bool get isSpeaking => speakingNotifier.value;
+  bool get hasMedicationAlarmPermission => medicationAlarms.permissionGranted;
   bool get isLoading => _isLoading;
   bool get isElderSettingsOpen => _isElderSettingsOpen;
-  String? get bannerMessage => _bannerMessage;
-  bool get bannerIsError => _bannerIsError;
+  String? get bannerMessage => bannerNotifier.value?.message;
+  bool get bannerIsError => bannerNotifier.value?.isError ?? false;
   MedicationItem? get medUndoSnapshot => _medUndoSnapshot;
 
   List<FacilityOption> get availableFacilities => buildFacilitiesForPatient(patient);
@@ -99,39 +124,104 @@ class JknController extends ChangeNotifier {
     return _account.emergencyContacts.isNotEmpty ? _account.emergencyContacts.first : null;
   }
 
-  /// Hydrates persisted preferences, account state, and active queue ticket.
+  /// Hydrates persisted preferences, account state, active queue ticket, and local alarms.
   Future<void> initialize() async {
     _isLoading = true;
     notifyListeners();
     _prefs = storage.loadElderPrefs();
     _account = storage.loadAccountState();
     _activeTicket = storage.loadActiveTicket();
+
+    final (bool _, List<String> pendingTaken, String? launchTarget) = await (
+      medicationAlarms.checkPermission(),
+      medicationAlarms.consumePendingTakenIds(),
+      medicationAlarms.consumeLaunchTarget(),
+    ).wait;
+
+    await _applyPendingTakenIds(pendingTaken);
+    if (launchTarget == 'obat' && _prefs.isAuthenticated) {
+      _subScreen = SubScreen.tiket;
+      _ticketInitialSubTab = 1;
+    }
+    unawaited(_syncMedicationAlarms());
     _isLoading = false;
     notifyListeners();
   }
 
+  /// Re-syncs notification permissions and pending notification actions when app resumes.
+  Future<void> refreshNativeMedicationSync() async {
+    final (bool _, List<String> pendingTaken) = await (
+      medicationAlarms.checkPermission(),
+      medicationAlarms.consumePendingTakenIds(),
+    ).wait;
+    await _applyPendingTakenIds(pendingTaken);
+    await _syncMedicationAlarms();
+    notifyListeners();
+  }
+
+  Future<void> _syncMedicationAlarms() async {
+    await medicationAlarms.syncAlarms(
+      _account.medications,
+      enabled: _prefs.medicationAlarmsEnabled,
+    );
+  }
+
+  Future<void> _applyPendingTakenIds(List<String> takenIds) async {
+    if (takenIds.isEmpty) return;
+    bool changed = false;
+    final List<MedicationItem> updated = _account.medications.map((MedicationItem m) {
+      if (takenIds.contains(m.id) && !m.sudahDiminum) {
+        changed = true;
+        return m.copyWith(sudahDiminum: true);
+      }
+      return m;
+    }).toList();
+    if (changed) {
+      _account = _account.copyWith(medications: updated);
+      await storage.saveAccountState(_account);
+    }
+  }
+
+  Future<void> _handleMarkedTakenFromNotification(String medId) async {
+    final int idx = _account.medications.indexWhere((MedicationItem m) => m.id == medId);
+    if (idx == -1) return;
+    final MedicationItem target = _account.medications[idx];
+    if (!target.sudahDiminum) {
+      final List<MedicationItem> updated = List<MedicationItem>.from(_account.medications);
+      updated[idx] = target.copyWith(sudahDiminum: true);
+      _account = _account.copyWith(medications: updated);
+      await storage.saveAccountState(_account);
+      await _syncMedicationAlarms();
+      notifyListeners();
+      _showBanner('${target.namaObat} ditandai sudah diminum dari alarm.');
+    }
+  }
+
+  void _handleOpenMedicationTab() {
+    if (!_prefs.isAuthenticated) return;
+    openSubScreen(SubScreen.tiket, ticketTab: 1);
+  }
+
   void _showBanner(String message, {bool isError = false, int seconds = 5}) {
     _bannerTimer?.cancel();
-    _bannerMessage = message;
-    _bannerIsError = isError;
-    notifyListeners();
+    bannerNotifier.value = StatusBannerData(message: message, isError: isError);
     _bannerTimer = Timer(Duration(seconds: seconds), () {
-      _bannerMessage = null;
-      notifyListeners();
+      bannerNotifier.value = null;
     });
   }
 
   void dismissBanner() {
     _bannerTimer?.cancel();
-    _bannerMessage = null;
-    notifyListeners();
+    if (bannerNotifier.value != null) {
+      bannerNotifier.value = null;
+    }
   }
 
   /// Triggers tactile pulse for button feedback.
   Future<void> feedback({TactileFeedbackKind kind = TactileFeedbackKind.tap}) =>
       tactile.trigger(isEnabled: _prefs.tactileFeedback, kind: kind);
 
-  /// Speaks [text] aloud using [VoiceService] and announces softly in feedback banner if needed.
+  /// Speaks [text] aloud using [VoiceService].
   Future<void> speak(String text) async {
     await feedback();
     await voice.speak(text);
@@ -139,7 +229,6 @@ class JknController extends ChangeNotifier {
 
   Future<void> stopVoice() async {
     await voice.stop();
-    notifyListeners();
   }
 
   /// Returns pending medications matching the current time of day window.
@@ -199,6 +288,8 @@ class JknController extends ChangeNotifier {
           : _helpInitialSubTab == 2
               ? 'Panduan penggunaan aplikasi untuk lansia.'
               : 'Layar Telepon Keluarga dan bantuan darurat.',
+      SubScreen.lokasiKlinik =>
+        'Info lokasi klinik utama ${patient.faskesPertama} dan rumah sakit rujukan.',
       SubScreen.none => switch (_activeTab) {
           TabRoute.beranda => 'Beranda Mobile JKN Mode Lansia. Pilih satu dari 4 menu utama.',
           TabRoute.notifikasi => 'Menu Pengingat dan Jadwal Hari Ini.',
@@ -223,6 +314,7 @@ class JknController extends ChangeNotifier {
     SubScreen screen, {
     int ticketTab = 0,
     int helpTab = 0,
+    String? preselectedFacilityId,
   }) {
     feedback();
     if (_subScreen != screen ||
@@ -230,6 +322,7 @@ class JknController extends ChangeNotifier {
         _helpInitialSubTab != helpTab) {
       _pushHistoryIfChanged();
     }
+    _preselectedFacilityId = preselectedFacilityId;
     _ticketInitialSubTab = ticketTab;
     _helpInitialSubTab = helpTab;
     _subScreen = screen;
@@ -402,6 +495,7 @@ class JknController extends ChangeNotifier {
     _prefs = _prefs.copyWith(isAuthenticated: true, lastAuthMode: AuthMode.pin);
     await storage.saveAccountState(_account);
     await storage.saveElderPrefs(_prefs);
+    await _syncMedicationAlarms();
 
     _activeTab = TabRoute.beranda;
     _subScreen = SubScreen.none;
@@ -419,6 +513,7 @@ class JknController extends ChangeNotifier {
     await feedback(kind: TactileFeedbackKind.confirm);
     _account = _account.copyWith(activeProfile: target);
     await storage.saveAccountState(_account);
+    await _syncMedicationAlarms();
     notifyListeners();
     _showBanner('Profil diganti ke ${target.nama}.');
   }
@@ -489,6 +584,7 @@ class JknController extends ChangeNotifier {
     bool? reduceMotion,
     bool? autoVoice,
     bool? tactileFeedback,
+    bool? medicationAlarmsEnabled,
   }) async {
     await feedback();
     _prefs = _prefs.copyWith(
@@ -498,14 +594,93 @@ class JknController extends ChangeNotifier {
       reduceMotion: reduceMotion,
       autoVoice: autoVoice,
       tactileFeedback: tactileFeedback,
+      medicationAlarmsEnabled: medicationAlarmsEnabled,
     );
     await storage.saveElderPrefs(_prefs);
+    if (medicationAlarmsEnabled != null) {
+      await _syncMedicationAlarms();
+    }
     notifyListeners();
   }
 
   Future<void> resetElderSettings() async {
     await applyAccessibilityPreset(AccessibilityPreset.standar);
-    await updateElderToggles(autoVoice: false, tactileFeedback: true);
+    await updateElderToggles(
+      autoVoice: false,
+      tactileFeedback: true,
+      medicationAlarmsEnabled: true,
+    );
+  }
+
+  Future<void> setMedicationAlarmsEnabled(bool enabled) async {
+    if (enabled) {
+      final bool granted = await medicationAlarms.requestPermission();
+      if (!granted) {
+        await feedback(kind: TactileFeedbackKind.warning);
+        notifyListeners();
+        _showBanner(
+          'Izin notifikasi HP belum diaktifkan. Izinkan notifikasi agar alarm obat bisa berbunyi.',
+          isError: true,
+        );
+        return;
+      }
+    }
+    await updateElderToggles(medicationAlarmsEnabled: enabled);
+    _showBanner(
+      enabled
+          ? 'Alarm pengingat minum obat diaktifkan.'
+          : 'Alarm pengingat minum obat dimatikan.',
+    );
+  }
+
+  Future<void> requestMedicationAlarmPermission() async {
+    await feedback();
+    final bool granted = await medicationAlarms.requestPermission();
+    if (granted) {
+      await _syncMedicationAlarms();
+      notifyListeners();
+      _showBanner('Izin bunyi alarm obat sudah aktif.');
+    } else {
+      notifyListeners();
+      _showBanner(
+        'Izin notifikasi masih ditolak. Aktifkan lewat Pengaturan Aplikasi HP Anda.',
+        isError: true,
+      );
+    }
+  }
+
+  Future<void> triggerTestMedicationAlarm() async {
+    await feedback(kind: TactileFeedbackKind.confirm);
+    final bool granted = await medicationAlarms.requestPermission();
+    if (!granted) {
+      notifyListeners();
+      _showBanner(
+        'Izinkan notifikasi dulu agar contoh alarm obat bisa muncul.',
+        isError: true,
+      );
+      return;
+    }
+    final List<MedicationItem> meds = _account.medications;
+    final MedicationItem sample = meds.firstWhere(
+      (MedicationItem m) => !m.sudahDiminum,
+      orElse: () => meds.isNotEmpty
+          ? meds.first
+          : const MedicationItem(
+              id: 'sample-alarm',
+              namaObat: 'Amlodipine (Tekanan Darah)',
+              dosis: '1 Tablet (5 mg) sesudah makan',
+              jadwal: MedicationSchedule.pagi,
+              sudahDiminum: false,
+            ),
+    );
+    final bool shown = await medicationAlarms.triggerTestAlarm(sample);
+    notifyListeners();
+    _showBanner(
+      shown
+          ? 'Contoh alarm "${sample.namaObat}" dikirim ke notifikasi HP Anda.'
+          : 'Gagal memunculkan alarm contoh. Periksa izin notifikasi HP.',
+      isError: !shown,
+    );
   }
 
   // --- Card / Patient Profile Updates ---
@@ -649,6 +824,7 @@ class JknController extends ChangeNotifier {
     updated[index] = after;
     _account = _account.copyWith(medications: updated);
     await storage.saveAccountState(_account);
+    await _syncMedicationAlarms();
     notifyListeners();
   }
 
@@ -664,6 +840,7 @@ class JknController extends ChangeNotifier {
         .toList();
     _account = _account.copyWith(medications: updated);
     await storage.saveAccountState(_account);
+    await _syncMedicationAlarms();
     notifyListeners();
   }
 
@@ -671,22 +848,28 @@ class JknController extends ChangeNotifier {
     required String namaObat,
     required String dosis,
     required MedicationSchedule jadwal,
+    int? alarmHour,
+    int? alarmMinute,
   }) async {
     if (namaObat.trim().isEmpty) return;
     await feedback(kind: TactileFeedbackKind.confirm);
+    final (int defHour, int defMinute) = defaultAlarmHourMinute(jadwal);
     final MedicationItem item = MedicationItem(
       id: 'med-${DateTime.now().millisecondsSinceEpoch}',
       namaObat: namaObat.trim(),
       dosis: dosis.trim().isEmpty ? '1 tablet sesudah makan' : dosis.trim(),
       jadwal: jadwal,
       sudahDiminum: false,
+      alarmHour: alarmHour ?? defHour,
+      alarmMinute: alarmMinute ?? defMinute,
     );
     _account = _account.copyWith(
       medications: <MedicationItem>[..._account.medications, item],
     );
     await storage.saveAccountState(_account);
+    await _syncMedicationAlarms();
     notifyListeners();
-    _showBanner('${item.namaObat} ditambahkan ke pengingat harian.');
+    _showBanner('${item.namaObat} ditambahkan (alarm ${item.formattedAlarmTime}).');
   }
 
   Future<void> deleteMedication(String id) async {
@@ -695,11 +878,38 @@ class JknController extends ChangeNotifier {
       medications: _account.medications.where((MedicationItem m) => m.id != id).toList(),
     );
     await storage.saveAccountState(_account);
+    await _syncMedicationAlarms();
     notifyListeners();
     _showBanner('Obat dihapus dari daftar.');
   }
 
   // --- Emergency Contacts CRUD & Native Dialer ---
+
+  Future<void> _commitEmergencyContacts(
+    List<EmergencyContact> rawContacts,
+    String bannerMessage,
+  ) async {
+    final List<EmergencyContact> normalized = normalizeEmergencyContacts(rawContacts);
+    final EmergencyContact? top = normalized.isNotEmpty ? normalized.first : null;
+    final Patient nextProfile = top == null
+        ? _account.activeProfile
+        : _account.activeProfile.copyWith(
+            namaPendamping: '${top.nama} (${top.hubungan})',
+            teleponPendamping: top.nomorHp,
+          );
+    final List<Patient> nextMembers = _account.familyMembers
+        .map((Patient m) => m.id == nextProfile.id ? nextProfile : m)
+        .toList();
+
+    _account = _account.copyWith(
+      emergencyContacts: normalized,
+      activeProfile: nextProfile,
+      familyMembers: nextMembers,
+    );
+    await storage.saveAccountState(_account);
+    notifyListeners();
+    _showBanner(bannerMessage);
+  }
 
   Future<void> addEmergencyContact({
     required String nama,
@@ -709,60 +919,84 @@ class JknController extends ChangeNotifier {
   }) async {
     if (nama.trim().isEmpty || nomorHp.trim().isEmpty) return;
     await feedback(kind: TactileFeedbackKind.confirm);
+    final bool isPrimary = utama || _account.emergencyContacts.isEmpty;
     final EmergencyContact newContact = EmergencyContact(
       id: 'contact-${DateTime.now().millisecondsSinceEpoch}',
       nama: nama.trim(),
       hubungan: hubungan.trim().isEmpty ? 'Keluarga' : hubungan.trim(),
       nomorHp: nomorHp.trim(),
-      utama: utama || _account.emergencyContacts.isEmpty,
+      utama: isPrimary,
     );
-    final List<EmergencyContact> baseList = newContact.utama
+    final List<EmergencyContact> baseList = isPrimary
         ? _account.emergencyContacts.map((EmergencyContact c) => c.copyWith(utama: false)).toList()
         : List<EmergencyContact>.from(_account.emergencyContacts);
-    _account = _account.copyWith(
-      emergencyContacts: newContact.utama
-          ? <EmergencyContact>[newContact, ...baseList]
-          : <EmergencyContact>[...baseList, newContact],
+    final List<EmergencyContact> rawList = isPrimary
+        ? <EmergencyContact>[newContact, ...baseList]
+        : <EmergencyContact>[...baseList, newContact];
+    await _commitEmergencyContacts(
+      rawList,
+      isPrimary
+          ? '${newContact.nama} disimpan sebagai Kontak Utama (#1) di paling atas.'
+          : 'Kontak ${newContact.nama} disimpan.',
     );
-    await storage.saveAccountState(_account);
-    notifyListeners();
-    _showBanner('Kontak ${newContact.nama} disimpan.');
   }
 
   Future<void> updateEmergencyContact(EmergencyContact updated) async {
     await feedback(kind: TactileFeedbackKind.confirm);
-    final List<EmergencyContact> list = _account.emergencyContacts.map((EmergencyContact c) {
-      if (c.id == updated.id) return updated;
-      return updated.utama ? c.copyWith(utama: false) : c;
+    final EmergencyContact cleanUpdated = updated.copyWith(
+      nama: updated.nama.trim(),
+      hubungan: updated.hubungan.trim().isEmpty ? 'Keluarga' : updated.hubungan.trim(),
+      nomorHp: updated.nomorHp.trim(),
+    );
+    final int previousIndex = _account.emergencyContacts
+        .indexWhere((EmergencyContact c) => c.id == cleanUpdated.id);
+    final bool wasPrimary =
+        previousIndex >= 0 && _account.emergencyContacts[previousIndex].utama;
+
+    List<EmergencyContact> list = _account.emergencyContacts.map((EmergencyContact c) {
+      if (c.id == cleanUpdated.id) return cleanUpdated;
+      return cleanUpdated.utama ? c.copyWith(utama: false) : c;
     }).toList();
-    _account = _account.copyWith(emergencyContacts: list);
-    await storage.saveAccountState(_account);
-    notifyListeners();
-    _showBanner('Kontak ${updated.nama} diperbarui.');
+
+    // If the user explicitly turned off primary on the current primary while others exist,
+    // promote the next contact rather than leaving zero primaries or silently keeping it primary.
+    if (wasPrimary && !cleanUpdated.utama && list.length > 1) {
+      final int fallbackIdx = list.indexWhere((EmergencyContact c) => c.id != cleanUpdated.id);
+      if (fallbackIdx >= 0) {
+        list[fallbackIdx] = list[fallbackIdx].copyWith(utama: true);
+      }
+    }
+
+    await _commitEmergencyContacts(
+      list,
+      cleanUpdated.utama
+          ? 'Kontak ${cleanUpdated.nama} diperbarui dan ditempatkan paling atas.'
+          : 'Kontak ${cleanUpdated.nama} diperbarui.',
+    );
   }
 
   Future<void> setPrimaryContact(String id) async {
     await feedback(kind: TactileFeedbackKind.confirm);
-    final List<EmergencyContact> list = _account.emergencyContacts
-        .map((EmergencyContact c) => c.copyWith(utama: c.id == id))
-        .toList();
-    _account = _account.copyWith(emergencyContacts: list);
-    await storage.saveAccountState(_account);
-    notifyListeners();
-    _showBanner('Kontak utama diperbarui.');
+    EmergencyContact? chosen;
+    final List<EmergencyContact> list = _account.emergencyContacts.map((EmergencyContact c) {
+      if (c.id == id) {
+        chosen = c.copyWith(utama: true);
+        return chosen!;
+      }
+      return c.copyWith(utama: false);
+    }).toList();
+    final String label = chosen?.nama ?? 'Kontak';
+    await _commitEmergencyContacts(
+      list,
+      '$label dijadikan Kontak Utama (#1) di paling atas.',
+    );
   }
 
   Future<void> deleteEmergencyContact(String id) async {
     await feedback(kind: TactileFeedbackKind.warning);
     final List<EmergencyContact> remaining =
         _account.emergencyContacts.where((EmergencyContact c) => c.id != id).toList();
-    if (remaining.isNotEmpty && !remaining.any((EmergencyContact c) => c.utama)) {
-      remaining[0] = remaining[0].copyWith(utama: true);
-    }
-    _account = _account.copyWith(emergencyContacts: remaining);
-    await storage.saveAccountState(_account);
-    notifyListeners();
-    _showBanner('Kontak darurat dihapus.');
+    await _commitEmergencyContacts(remaining, 'Kontak darurat dihapus.');
   }
 
   /// Launches the device dialer to call [phoneNumber] safely, falling back cleanly in tests.
@@ -792,6 +1026,50 @@ class JknController extends ChangeNotifier {
     );
   }
 
+  /// Launches external map directions for [clinic] safely, falling back cleanly in tests.
+  Future<void> openClinicDirections(ClinicLocationInfo clinic) async {
+    await feedback(kind: TactileFeedbackKind.confirm);
+    final String query = '${clinic.nama}, ${clinic.alamatLengkap}';
+    bool launched = false;
+    if (enablePlatformDialer) {
+      try {
+        final Uri mapsUri = Uri.https(
+          'www.google.com',
+          '/maps/search/',
+          <String, String>{'api': '1', 'query': query},
+        );
+        if (await canLaunchUrl(mapsUri)) {
+          launched = await launchUrl(
+            mapsUri,
+            mode: LaunchMode.externalApplication,
+          );
+        }
+      } on MissingPluginException {
+        launched = false;
+      } on PlatformException {
+        launched = false;
+      }
+    }
+    _showBanner(
+      launched
+          ? 'Membuka petunjuk arah peta ke ${clinic.nama}...'
+          : 'Alamat tujuan: ${clinic.alamatLengkap} (Patokan: ${clinic.patokan}).',
+    );
+  }
+
+  /// Copies [clinic] address and landmark so caregivers can share it via WhatsApp.
+  Future<void> copyClinicAddress(ClinicLocationInfo clinic) async {
+    await feedback(kind: TactileFeedbackKind.confirm);
+    final String shareText =
+        '${clinic.nama}\n${clinic.alamatLengkap}\nPatokan: ${clinic.patokan}\nTelp: ${clinic.telepon}';
+    try {
+      await Clipboard.setData(ClipboardData(text: shareText));
+    } on MissingPluginException {
+      // Ignore on headless tests.
+    }
+    _showBanner('Alamat & patokan ${clinic.nama} disalin untuk dibagikan.');
+  }
+
   // --- Health Screening ---
 
   Future<void> saveScreeningResult(ScreeningResult result) async {
@@ -807,6 +1085,9 @@ class JknController extends ChangeNotifier {
   @override
   void dispose() {
     voice.onSpeakingChanged = null;
+    medicationAlarms.dispose();
+    bannerNotifier.dispose();
+    speakingNotifier.dispose();
     _medUndoTimer?.cancel();
     _bannerTimer?.cancel();
     super.dispose();

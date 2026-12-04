@@ -27,11 +27,17 @@ class JknHeroHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final double dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 3.0);
+    final int heroAvatarPx = ((palette.isJumbo ? 84 : 102) * dpr).round();
+    final int logoCachePx = (32 * dpr).round();
+    final int waveCachePx = (MediaQuery.sizeOf(context).width * dpr).round().clamp(320, 960);
+
     return Stack(
       children: <Widget>[
         Positioned.fill(
           child: Image.asset(
             'assets/images/hero-wave-bg.jpg',
+            cacheWidth: waveCachePx,
             fit: BoxFit.cover,
             alignment: Alignment.topCenter,
             errorBuilder: (_, _, _) => Container(
@@ -109,6 +115,7 @@ class JknHeroHeader extends StatelessWidget {
                                 'assets/images/logo-mobile-jkn.png',
                                 width: 32,
                                 height: 32,
+                                cacheWidth: logoCachePx,
                                 fit: BoxFit.contain,
                                 errorBuilder: (_, _, _) => Icon(
                                   Icons.health_and_safety_rounded,
@@ -199,6 +206,7 @@ class JknHeroHeader extends StatelessWidget {
                         height: palette.isJumbo ? 84 : 102,
                         child: Image.asset(
                           'assets/images/lansia-hero.png',
+                          cacheWidth: heroAvatarPx,
                           fit: BoxFit.contain,
                           errorBuilder: (_, _, _) => Icon(
                             Icons.elderly_rounded,

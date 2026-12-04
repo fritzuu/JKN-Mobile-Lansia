@@ -171,27 +171,47 @@ describe('Mobile JKN Mode Lansia Prototype v3.0 E2E', () => {
     expect(screen.getAllByText(/PUSKESMAS BAKI/i).length).toBeGreaterThanOrEqual(2);
   });
 
-  it('supports Emergency Contacts full CRUD and BPJS 165 call confirmation from Bantuan & Darurat SOS', async () => {
+  it('supports Emergency Contacts priority ordering, calm vs manage mode, full CRUD, and 119/165 urgency', async () => {
     const user = userEvent.setup();
     render(<App />);
     await loginWithBiometric(user);
 
     await user.click(screen.getByRole('button', { name: /Bantuan & Telepon Keluarga/i }));
 
-    // Add new contact
-    await user.click(screen.getByRole('button', { name: /Tambah Kontak/i }));
-    await user.type(screen.getByPlaceholderText(/Contoh: Pak Joko \/ Mbak Rina/i), 'Mbak Rina');
-    await user.type(screen.getByPlaceholderText(/Contoh: 0812-3344-5566/i), '081377665544');
-    await user.click(screen.getByRole('button', { name: /Simpan Kontak Darurat/i }));
+    // Calm emergency view: CRUD edit/delete controls are hidden by default
+    expect(screen.queryByRole('button', { name: /^Ubah kontak /i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Hapus kontak /i })).not.toBeInTheDocument();
+
+    // Urgency order: DARURAT MEDIS / IGD (119) appears before BPJS Resmi (165)
+    const btn119 = screen.getByRole('button', { name: /DARURAT MEDIS \/ IGD \(119\)/i });
+    const btn165 = screen.getByRole('button', { name: /Hubungi BPJS Resmi \(165\)/i });
+    expect(
+      Boolean(btn119.compareDocumentPosition(btn165) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+
+    // Add new contact via focused modal dialog
+    await user.click(screen.getByRole('button', { name: /Tambah Kontak Keluarga/i }));
+    const formDialog = screen.getByRole('dialog');
+    await user.type(within(formDialog).getByPlaceholderText(/Contoh: Pak Joko \/ Mbak Rina/i), 'Mbak Rina');
+    await user.type(within(formDialog).getByPlaceholderText(/Contoh: 0812-3344-5566/i), '081377665544');
+    await user.click(within(formDialog).getByRole('button', { name: /Simpan Kontak Darurat/i }));
 
     expect(screen.getByText(/Mbak Rina \(Anak\)/i)).toBeInTheDocument();
 
-    // Set Mbak Rina as primary contact
-    const makePrimaryButtons = screen.getAllByRole('button', { name: /Jadikan Utama/i });
-    const lastPrimaryBtn = makePrimaryButtons[makePrimaryButtons.length - 1];
-    if (lastPrimaryBtn) {
-      await user.click(lastPrimaryBtn);
+    // Activate Manage Mode to promote Mbak Rina to Primary #1 (top of list)
+    await user.click(screen.getByRole('button', { name: /Atur \/ Ubah Kontak/i }));
+    const promoteButtons = screen.getAllByRole('button', { name: /Jadikan Prioritas #1/i });
+    const lastPromoteBtn = promoteButtons[promoteButtons.length - 1];
+    if (lastPromoteBtn) {
+      await user.click(lastPromoteBtn);
     }
+
+    // Mbak Rina card is now placed before Ibu Sari (at the very top)
+    const rinaHeading = screen.getByRole('heading', { name: /Mbak Rina \(Anak\)/i });
+    const sariHeading = screen.getByRole('heading', { name: /Ibu Sari \(Anak\)/i });
+    expect(
+      Boolean(rinaHeading.compareDocumentPosition(sariHeading) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
 
     // Delete Mbak Rina with ConfirmDialog
     await user.click(screen.getByRole('button', { name: /Hapus kontak Mbak Rina/i }));
@@ -204,7 +224,7 @@ describe('Mobile JKN Mode Lansia Prototype v3.0 E2E', () => {
     const callDialog = screen.getByRole('dialog');
     expect(callDialog).toBeInTheDocument();
     await user.click(within(callDialog).getByRole('button', { name: /Ya, Panggil 165/i }));
-    expect(screen.getByRole('status')).toHaveTextContent(/165/);
+    expect(screen.getByText(/Simulasi panggilan terhubung.*165/i)).toBeInTheDocument();
   });
 
   it('supports Daily Medication check-off with Undo, adding medicine, and Visit History', async () => {

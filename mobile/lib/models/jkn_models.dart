@@ -24,6 +24,20 @@ String medicationScheduleLabel(MedicationSchedule s) {
   };
 }
 
+(int, int) defaultAlarmHourMinute(MedicationSchedule s) {
+  return switch (s) {
+    MedicationSchedule.pagi => (7, 0),
+    MedicationSchedule.siang => (12, 30),
+    MedicationSchedule.malam => (19, 30),
+  };
+}
+
+String formatHourMinuteWib(int hour, int minute) {
+  final String h = hour.clamp(0, 23).toString().padLeft(2, '0');
+  final String m = minute.clamp(0, 59).toString().padLeft(2, '0');
+  return '$h:$m WIB';
+}
+
 String screeningRiskLabel(ScreeningRisk r) {
   return switch (r) {
     ScreeningRisk.rendah => 'Rendah',
@@ -182,6 +196,19 @@ class EmergencyContact {
   }
 }
 
+/// Ensures at most one contact is marked primary and places it at index `0`.
+List<EmergencyContact> normalizeEmergencyContacts(List<EmergencyContact> contacts) {
+  if (contacts.isEmpty) return const <EmergencyContact>[];
+  final int existingPrimaryIdx = contacts.indexWhere((EmergencyContact c) => c.utama);
+  final int primaryIdx = existingPrimaryIdx >= 0 ? existingPrimaryIdx : 0;
+  final EmergencyContact primary = contacts[primaryIdx].copyWith(utama: true);
+  return <EmergencyContact>[
+    primary,
+    for (int i = 0; i < contacts.length; i++)
+      if (i != primaryIdx) contacts[i].copyWith(utama: false),
+  ];
+}
+
 class MedicationItem {
   const MedicationItem({
     required this.id,
@@ -189,6 +216,8 @@ class MedicationItem {
     required this.dosis,
     required this.jadwal,
     required this.sudahDiminum,
+    this.alarmHour,
+    this.alarmMinute,
   });
 
   final String id;
@@ -196,14 +225,26 @@ class MedicationItem {
   final String dosis;
   final MedicationSchedule jadwal;
   final bool sudahDiminum;
+  final int? alarmHour;
+  final int? alarmMinute;
 
-  MedicationItem copyWith({bool? sudahDiminum}) {
+  int get effectiveHour => alarmHour ?? defaultAlarmHourMinute(jadwal).$1;
+  int get effectiveMinute => alarmMinute ?? defaultAlarmHourMinute(jadwal).$2;
+  String get formattedAlarmTime => formatHourMinuteWib(effectiveHour, effectiveMinute);
+
+  MedicationItem copyWith({
+    bool? sudahDiminum,
+    int? alarmHour,
+    int? alarmMinute,
+  }) {
     return MedicationItem(
       id: id,
       namaObat: namaObat,
       dosis: dosis,
       jadwal: jadwal,
       sudahDiminum: sudahDiminum ?? this.sudahDiminum,
+      alarmHour: alarmHour ?? this.alarmHour,
+      alarmMinute: alarmMinute ?? this.alarmMinute,
     );
   }
 
@@ -213,6 +254,8 @@ class MedicationItem {
         'dosis': dosis,
         'jadwal': jadwal.name,
         'sudahDiminum': sudahDiminum,
+        'alarmHour': alarmHour,
+        'alarmMinute': alarmMinute,
       };
 
   factory MedicationItem.fromJson(Map<String, dynamic> json) {
@@ -223,6 +266,8 @@ class MedicationItem {
       dosis: json['dosis'] as String,
       jadwal: MedicationSchedule.values.byName(rawJadwal),
       sudahDiminum: json['sudahDiminum'] as bool,
+      alarmHour: (json['alarmHour'] as num?)?.toInt(),
+      alarmMinute: (json['alarmMinute'] as num?)?.toInt(),
     );
   }
 }
@@ -457,6 +502,7 @@ class ElderPrefs {
     this.reduceMotion = false,
     this.autoVoice = false,
     this.tactileFeedback = true,
+    this.medicationAlarmsEnabled = true,
     this.isAuthenticated = false,
     this.lastAuthMode = AuthMode.pin,
   });
@@ -469,6 +515,7 @@ class ElderPrefs {
   final bool reduceMotion;
   final bool autoVoice;
   final bool tactileFeedback;
+  final bool medicationAlarmsEnabled;
   final bool isAuthenticated;
   final AuthMode lastAuthMode;
 
@@ -481,7 +528,8 @@ class ElderPrefs {
       warmAntiGlare ||
       highContrastBorders ||
       largeTouchSpacing ||
-      reduceMotion;
+      reduceMotion ||
+      !medicationAlarmsEnabled;
 
   ElderPrefs copyWith({
     TextScale? textScale,
@@ -492,6 +540,7 @@ class ElderPrefs {
     bool? reduceMotion,
     bool? autoVoice,
     bool? tactileFeedback,
+    bool? medicationAlarmsEnabled,
     bool? isAuthenticated,
     AuthMode? lastAuthMode,
   }) {
@@ -504,6 +553,8 @@ class ElderPrefs {
       reduceMotion: reduceMotion ?? this.reduceMotion,
       autoVoice: autoVoice ?? this.autoVoice,
       tactileFeedback: tactileFeedback ?? this.tactileFeedback,
+      medicationAlarmsEnabled:
+          medicationAlarmsEnabled ?? this.medicationAlarmsEnabled,
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
       lastAuthMode: lastAuthMode ?? this.lastAuthMode,
     );
@@ -518,6 +569,7 @@ class ElderPrefs {
         'reduceMotion': reduceMotion,
         'autoVoice': autoVoice,
         'tactileFeedback': tactileFeedback,
+        'medicationAlarmsEnabled': medicationAlarmsEnabled,
         'isAuthenticated': isAuthenticated,
         'lastAuthMode': lastAuthMode.name,
       };
@@ -534,6 +586,8 @@ class ElderPrefs {
       reduceMotion: (json['reduceMotion'] as bool?) ?? false,
       autoVoice: (json['autoVoice'] as bool?) ?? false,
       tactileFeedback: (json['tactileFeedback'] as bool?) ?? true,
+      medicationAlarmsEnabled:
+          (json['medicationAlarmsEnabled'] as bool?) ?? true,
       isAuthenticated: (json['isAuthenticated'] as bool?) ?? false,
       lastAuthMode: json['lastAuthMode'] != null
           ? AuthMode.values.byName(json['lastAuthMode'] as String)
@@ -633,12 +687,54 @@ class FktpDirectoryItem {
     required this.nama,
     required this.alamat,
     required this.telepon,
+    this.patokan = '',
+    this.jarakTempuh = '',
+    this.jamPraktik = 'Senin–Sabtu: 08:00–12:00 WIB',
+    this.bukaHariIni = true,
+    this.fasilitasLansia = const <String>[],
   });
 
   final String id;
   final String nama;
   final String alamat;
   final String telepon;
+  final String patokan;
+  final String jarakTempuh;
+  final String jamPraktik;
+  final bool bukaHariIni;
+  final List<String> fasilitasLansia;
+}
+
+class ClinicLocationInfo {
+  const ClinicLocationInfo({
+    required this.id,
+    required this.nama,
+    required this.jenisLabel,
+    required this.isPrimaryClinic,
+    required this.isReferralHospital,
+    required this.alamatLengkap,
+    required this.patokan,
+    required this.jarakTempuh,
+    required this.jamPraktik,
+    required this.bukaHariIni,
+    required this.telepon,
+    required this.fasilitasLansia,
+    this.preselectedFacilityId,
+  });
+
+  final String id;
+  final String nama;
+  final String jenisLabel;
+  final bool isPrimaryClinic;
+  final bool isReferralHospital;
+  final String alamatLengkap;
+  final String patokan;
+  final String jarakTempuh;
+  final String jamPraktik;
+  final bool bukaHariIni;
+  final String telepon;
+  final List<String> fasilitasLansia;
+  final String? preselectedFacilityId;
 }
 
 class CoveredMedicineInfo {

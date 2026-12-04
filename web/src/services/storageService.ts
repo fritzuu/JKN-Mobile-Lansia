@@ -4,6 +4,7 @@ import {
   AccountStateSchema,
   ElderPrefsSchema,
   QueueTicketSchema,
+  normalizeEmergencyContacts,
   type AccountState,
   type ElderPrefs,
   type QueueTicket,
@@ -73,7 +74,12 @@ export function saveActiveTicket(ticket: QueueTicket | null): void {
 }
 
 export function loadAccountState(): AccountState {
-  return readValidatedJson(ACCOUNT_KEY, AccountStateSchema) ?? createDefaultAccountState();
+  const loaded = readValidatedJson(ACCOUNT_KEY, AccountStateSchema);
+  if (!loaded) return createDefaultAccountState();
+  return {
+    ...loaded,
+    emergencyContacts: normalizeEmergencyContacts(loaded.emergencyContacts),
+  };
 }
 
 export function saveAccountState(account: AccountState): void {

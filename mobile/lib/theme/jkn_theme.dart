@@ -213,6 +213,77 @@ class JknPalette {
       );
 }
 
+/// Visual key capturing only [ElderPrefs] properties that affect [JknPalette] and [ThemeData].
+class JknVisualKey {
+  const JknVisualKey({
+    required this.textScale,
+    required this.warmAntiGlare,
+    required this.highContrastBorders,
+    required this.largeTouchSpacing,
+    required this.reduceMotion,
+  });
+
+  factory JknVisualKey.fromPrefs(ElderPrefs prefs) {
+    return JknVisualKey(
+      textScale: prefs.textScale,
+      warmAntiGlare: prefs.warmAntiGlare,
+      highContrastBorders: prefs.highContrastBorders,
+      largeTouchSpacing: prefs.largeTouchSpacing,
+      reduceMotion: prefs.reduceMotion,
+    );
+  }
+
+  final TextScale textScale;
+  final bool warmAntiGlare;
+  final bool highContrastBorders;
+  final bool largeTouchSpacing;
+  final bool reduceMotion;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is JknVisualKey &&
+          other.textScale == textScale &&
+          other.warmAntiGlare == warmAntiGlare &&
+          other.highContrastBorders == highContrastBorders &&
+          other.largeTouchSpacing == largeTouchSpacing &&
+          other.reduceMotion == reduceMotion;
+
+  @override
+  int get hashCode => Object.hash(
+        textScale,
+        warmAntiGlare,
+        highContrastBorders,
+        largeTouchSpacing,
+        reduceMotion,
+      );
+}
+
+/// Caches [JknPalette] and [ThemeData] by [JknVisualKey] so non-visual state changes
+/// (tab switching, status banners, medication check-offs) never rebuild [ThemeData].
+class JknThemeCache {
+  JknVisualKey? _lastKey;
+  JknPalette? _cachedPalette;
+  ThemeData? _cachedTheme;
+
+  /// Counter of actual [ThemeData] allocations, useful for performance regression tests.
+  int themeBuildCount = 0;
+
+  (JknPalette, ThemeData) resolve(ElderPrefs prefs) {
+    final JknVisualKey nextKey = JknVisualKey.fromPrefs(prefs);
+    if (_lastKey == nextKey && _cachedPalette != null && _cachedTheme != null) {
+      return (_cachedPalette!, _cachedTheme!);
+    }
+    final JknPalette palette = JknPalette.fromPrefs(prefs);
+    final ThemeData theme = buildJknThemeData(palette);
+    _lastKey = nextKey;
+    _cachedPalette = palette;
+    _cachedTheme = theme;
+    themeBuildCount += 1;
+    return (palette, theme);
+  }
+}
+
 /// Builds the top-level Material [ThemeData] aligned with Mobile JKN tokens.
 ThemeData buildJknThemeData(JknPalette palette) {
   final ColorScheme scheme = ColorScheme.light(

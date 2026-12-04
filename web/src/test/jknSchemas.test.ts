@@ -13,6 +13,7 @@ import {
   MedicationItemSchema,
   PatientSchema,
   QueueTicketSchema,
+  normalizeEmergencyContacts,
 } from '../schemas/jknSchemas.ts';
 import {
   DEFAULT_ELDER_PREFS,
@@ -128,5 +129,17 @@ describe('jknSchemas & storageService', () => {
     const facilities = buildFacilitiesForPatient(customPatient);
     expect(facilities[1]?.namaFasilitas).toBe('Puskesmas Kratonan Surakarta');
     expect(facilities[1]?.alamat).toContain('Jl. Veteran No. 12, Surakarta');
+  });
+
+  it('normalizeEmergencyContacts always places the primary contact first and enforces one primary', () => {
+    const base = createDefaultAccountState().emergencyContacts;
+    const flipped = base.map((c) => ({ ...c, utama: c.id === 'ec-pak-rt' }));
+    const normalized = normalizeEmergencyContacts(flipped);
+
+    expect(normalized[0]?.id).toBe('ec-pak-rt');
+    expect(normalized[0]?.utama).toBe(true);
+    expect(normalized.filter((c) => c.utama)).toHaveLength(1);
+    expect(normalized[1]?.id).toBe('ec-ibu-sari');
+    expect(normalized[1]?.utama).toBe(false);
   });
 });

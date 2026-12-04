@@ -199,17 +199,18 @@ class _CardScreenState extends State<CardScreen> {
         ],
 
         // KIS Digital Card
-        Container(
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(palette.cardRadius),
-            border: Border.all(
-              color: palette.highContrastBorders ? palette.textPrimary : palette.primaryBlue,
-              width: palette.activeBorderWidth,
+        RepaintBoundary(
+          child: Container(
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(palette.cardRadius),
+              border: Border.all(
+                color: palette.highContrastBorders ? palette.textPrimary : palette.primaryBlue,
+                width: palette.activeBorderWidth,
+              ),
             ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Container(
@@ -336,6 +337,7 @@ class _CardScreenState extends State<CardScreen> {
             ],
           ),
         ),
+        ),
         SizedBox(height: palette.sectionSpacing),
 
         AccessibleButton(
@@ -376,6 +378,15 @@ class _CardScreenState extends State<CardScreen> {
           palette: palette,
           variant: AccessibleButtonVariant.secondary,
           onPressed: widget.controller.copyCardNumber,
+        ),
+        SizedBox(height: palette.itemSpacing),
+        AccessibleButton(
+          key: const Key('card-open-clinic-location-button'),
+          label: 'Lihat Lokasi, Patokan & Jam Klinik',
+          icon: Icons.location_on_rounded,
+          palette: palette,
+          variant: AccessibleButtonVariant.secondary,
+          onPressed: () => widget.controller.openSubScreen(SubScreen.lokasiKlinik),
         ),
         SizedBox(height: palette.sectionSpacing),
 

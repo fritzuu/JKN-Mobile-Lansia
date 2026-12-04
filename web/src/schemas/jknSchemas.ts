@@ -86,6 +86,21 @@ export const EmergencyContactSchema = z.object({
 });
 export type EmergencyContact = z.infer<typeof EmergencyContactSchema>;
 
+/** Ensures at most one contact is marked primary (`utama`) and places it at index `0`. */
+export function normalizeEmergencyContacts(
+  contacts: readonly EmergencyContact[],
+): EmergencyContact[] {
+  if (contacts.length === 0) return [];
+  const existingPrimaryIdx = contacts.findIndex((c) => c.utama);
+  const primaryIdx = existingPrimaryIdx >= 0 ? existingPrimaryIdx : 0;
+  const primary = contacts[primaryIdx];
+  if (!primary) return [];
+  return [
+    { ...primary, utama: true },
+    ...contacts.flatMap((c, idx) => (idx === primaryIdx ? [] : [{ ...c, utama: false }])),
+  ];
+}
+
 export const MedicationItemSchema = z.object({
   id: z.string().min(1),
   namaObat: z.string().min(2, 'Nama obat wajib diisi'),

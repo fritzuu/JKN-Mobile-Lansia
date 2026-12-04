@@ -4,24 +4,34 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_jkn_lansia/app.dart';
 import 'package:mobile_jkn_lansia/data/mock_patient_data.dart';
 import 'package:mobile_jkn_lansia/models/jkn_models.dart';
+import 'package:mobile_jkn_lansia/services/medication_alarm_service.dart';
 import 'package:mobile_jkn_lansia/services/storage_service.dart';
 import 'package:mobile_jkn_lansia/services/tactile_service.dart';
 import 'package:mobile_jkn_lansia/services/voice_service.dart';
 import 'package:mobile_jkn_lansia/state/jkn_controller.dart';
+import 'package:mobile_jkn_lansia/theme/jkn_theme.dart';
 import 'package:mobile_jkn_lansia/widgets/elder_pin_pad.dart';
 import 'package:mobile_jkn_lansia/widgets/elder_section_card.dart';
 
-Future<JknController> createTestController({bool authenticated = false}) async {
+Future<JknController> createTestController({
+  bool authenticated = false,
+  bool alarmPermissionGranted = true,
+}) async {
   final StorageService storage = StorageService.memory();
   if (authenticated) {
     await storage.saveElderPrefs(const ElderPrefs(isAuthenticated: true));
   }
   final VoiceService voice = VoiceService(enabledPlatformCalls: false);
   final TactileService tactile = TactileService(enabledPlatformCalls: false);
+  final MedicationAlarmService alarms = MedicationAlarmService(
+    enabledPlatformCalls: false,
+    initialPermissionGranted: alarmPermissionGranted,
+  );
   return JknController(
     storage: storage,
     voice: voice,
     tactile: tactile,
+    medicationAlarms: alarms,
     enablePlatformDialer: false,
   );
 }
@@ -240,6 +250,9 @@ void main() {
     await tapVisible(tester, find.byKey(const Key('fktp-choice-fktp-puskesmas-baki')));
     await tapVisible(tester, find.byKey(const Key('card-save-edit-button')));
     expect(controller.patient.faskesPertama, 'PUSKESMAS BAKI');
+    if (find.byKey(const Key('app-overlay-banner')).evaluate().isNotEmpty) {
+      await tapVisible(tester, find.text('Tutup'));
+    }
 
     // Return home -> Pengingat Obat & Undo
     await tapVisible(tester, find.byKey(const Key('subscreen-back-home-button')));
@@ -352,12 +365,26 @@ void main() {
     final JknController controller = await createTestController(authenticated: true);
     await pumpJknApp(tester, controller);
 
-    // Trigger voice summary and verify Stop Voice control
+    // Trigger voice summary and verify inline Stop Voice control (without top voice banner)
     await tapVisible(tester, find.byKey(const Key('home-speak-summary-button')));
     expect(controller.isSpeaking, isTrue);
-    expect(find.byKey(const Key('voice-stop-button')), findsOneWidget);
-    await tapVisible(tester, find.byKey(const Key('voice-stop-button')));
+    expect(find.byKey(const Key('voice-stop-button')), findsNothing);
+    expect(find.text('Hentikan Suara'), findsOneWidget);
+    await tapVisible(tester, find.byKey(const Key('home-speak-summary-button')));
     expect(controller.isSpeaking, isFalse);
+
+    // Trigger app status banner and verify it overlays without shifting layout
+    final double cardTopBeforeBanner =
+        tester.getTopLeft(find.byKey(const Key('home-card-kartu'))).dy;
+    await controller.setPrimaryContact('ec-pak-rt');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('app-overlay-banner')), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byKey(const Key('home-card-kartu'))).dy,
+      equals(cardTopBeforeBanner),
+    );
+    await tapVisible(tester, find.text('Tutup'));
+    expect(find.byKey(const Key('app-overlay-banner')), findsNothing);
 
     // Deep navigation: Home -> Menu Lainnya -> Kartu Digital -> Back pops to Menu Lainnya
     await tapVisible(tester, find.byKey(const Key('nav-tab-menu')));
@@ -385,6 +412,226 @@ void main() {
     await tapVisible(tester, find.byKey(const Key('med-delete-med-amlodipine')));
     await tapVisible(tester, find.text('Ya, Hapus Obat'));
     expect(controller.account.medications.length, beforeCount - 1);
+
+    await finishTest(tester, controller);
+  });
+
+  testWidgets('ClinicLocationsScreen shows landmarks, accessibility tags, confirmation call, and preselected queue',
+      (WidgetTester tester) async {
+    final JknController controller = await createTestController(authenticated: true);
+    await pumpJknApp(tester, controller, screenSize: const Size(360, 640));
+
+    // Apply Jumbo + Anti-Glare on narrow viewport to verify zero overflow
+    await controller.applyAccessibilityPreset(AccessibilityPreset.buram);
+    await controller.updateElderToggles(warmAntiGlare: true);
+    await tester.pumpAndSettle();
+
+    // Navigate from Menu Lainnya -> Info Lokasi Klinik & RS
+    await tapVisible(tester, find.byKey(const Key('nav-tab-menu')));
+    await tapVisible(tester, find.text('Info Lokasi Klinik & RS'));
+    expect(controller.subScreen, SubScreen.lokasiKlinik);
+
+    final Finder listScrollable = find.descendant(
+      of: find.byType(ListView).last,
+      matching: find.byType(Scrollable),
+    ).first;
+    await tester.scrollUntilVisible(
+      find.text('Depan Masjid Al-Falah Tangkil Baru'),
+      200,
+      scrollable: listScrollable,
+    );
+    expect(find.text('Depan Masjid Al-Falah Tangkil Baru'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Lantai 1 tanpa tangga'),
+      200,
+      scrollable: listScrollable,
+    );
+    expect(find.text('Lantai 1 tanpa tangga'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Filter to show all partner clinics
+    await tapVisible(tester, find.byKey(const Key('clinic-filter-all')));
+    await tester.scrollUntilVisible(
+      find.text('PUSKESMAS BAKI'),
+      240,
+      scrollable: listScrollable,
+    );
+    expect(find.text('PUSKESMAS BAKI'), findsOneWidget);
+
+    // Dialing requires confirmation dialog
+    await tapVisible(tester, find.byKey(const Key('clinic-call-fktp-salman')));
+    expect(find.text('Telepon DR. SALMAN AL FARIS?'), findsOneWidget);
+    await tapVisible(tester, find.text('Batal, Kembali'));
+
+    // Direct queue booking preselects hospital facility
+    await tapVisible(tester, find.byKey(const Key('clinic-queue-loc-rs-oen')));
+    expect(controller.subScreen, SubScreen.daftarAntrean);
+    expect(controller.preselectedFacilityId, 'fac-rs-oen');
+
+    await finishTest(tester, controller);
+  });
+
+  testWidgets(
+      'Emergency Contacts enforce primary-first ordering, urgency hierarchy, manage mode, and modal validation',
+      (WidgetTester tester) async {
+    final JknController controller = await createTestController(authenticated: true);
+    await pumpJknApp(tester, controller);
+
+    await tapVisible(tester, find.byKey(const Key('home-card-telepon')));
+
+    // Calm emergency view: Hero primary above 119, and 119 above 165, without CRUD clutter.
+    final double heroTop =
+        tester.getTopLeft(find.byKey(const Key('call-contact-ec-ibu-sari'))).dy;
+    final double call119Top =
+        tester.getTopLeft(find.byKey(const Key('sos-call-119-button'))).dy;
+    final double call165Top =
+        tester.getTopLeft(find.byKey(const Key('sos-call-165-button'))).dy;
+    expect(heroTop, lessThan(call119Top));
+    expect(call119Top, lessThan(call165Top));
+    expect(find.byKey(const Key('edit-contact-ec-ibu-sari')), findsNothing);
+    expect(find.byKey(const Key('delete-contact-ec-ibu-sari')), findsNothing);
+
+    // Enable Manage Mode -> promote secondary contact ec-pak-rt to Primary #1
+    await tapVisible(tester, find.byKey(const Key('sos-toggle-manage-button')));
+    expect(find.text('Mode Atur Kontak Aktif'), findsOneWidget);
+    await tapVisible(tester, find.byKey(const Key('set-primary-ec-pak-rt')));
+
+    expect(controller.account.emergencyContacts.first.id, 'ec-pak-rt');
+    expect(controller.account.emergencyContacts.first.utama, isTrue);
+    expect(
+      controller.account.emergencyContacts.where((EmergencyContact c) => c.utama).length,
+      1,
+    );
+    expect(controller.patient.namaPendamping, contains('Bapak Hendra'));
+
+    // Verify Bapak Hendra moved to the top Hero slot above 119
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('call-contact-ec-pak-rt')),
+      -240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.byKey(const Key('call-contact-ec-pak-rt'))).dy,
+      lessThan(tester.getTopLeft(find.byKey(const Key('sos-call-119-button'))).dy),
+    );
+    if (find.byKey(const Key('app-overlay-banner')).evaluate().isNotEmpty) {
+      await tapVisible(tester, find.text('Tutup'));
+    }
+
+    // Editing ec-pak-rt normalizes 'Tetangga / Ketua RT' and allows editing safely
+    await tapVisible(tester, find.byKey(const Key('edit-contact-ec-pak-rt')));
+    expect(find.text('Tetangga / RT'), findsOneWidget);
+    await tapVisible(tester, find.byKey(const Key('contact-save-button')));
+    expect(controller.account.emergencyContacts.first.hubungan, 'Tetangga / RT');
+
+    // Opening Add modal & entering short phone displays gentle inline error instead of saving
+    await tapVisible(tester, find.byKey(const Key('sos-add-contact-button')));
+    await tester.enterText(find.byKey(const Key('contact-name-input')), 'Mbak Rina');
+    await tester.enterText(find.byKey(const Key('contact-phone-input')), '123');
+    await tapVisible(tester, find.byKey(const Key('contact-save-button')));
+    expect(find.byKey(const Key('contact-form-error')), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('contact-phone-input')), '081399887766');
+    await tapVisible(tester, find.byKey(const Key('contact-primary-choice')));
+    await tapVisible(tester, find.byKey(const Key('contact-save-button')));
+    expect(controller.account.emergencyContacts.first.nama, 'Mbak Rina');
+    expect(controller.account.emergencyContacts.first.utama, isTrue);
+
+    await finishTest(tester, controller);
+  });
+
+  test('MedicationAlarmService computes next daily trigger accurately', () {
+    const MedicationItem morningMed = MedicationItem(
+      id: 'med-1',
+      namaObat: 'Amlodipine',
+      dosis: '1 tablet',
+      jadwal: MedicationSchedule.pagi,
+      sudahDiminum: false,
+    );
+
+    final DateTime atSixAm = DateTime(2026, 12, 4, 6, 0);
+    expect(
+      MedicationAlarmService.computeNextTrigger(morningMed, now: atSixAm),
+      DateTime(2026, 12, 4, 7, 0),
+    );
+
+    final DateTime atEightAm = DateTime(2026, 12, 4, 8, 0);
+    expect(
+      MedicationAlarmService.computeNextTrigger(morningMed, now: atEightAm),
+      DateTime(2026, 12, 5, 7, 0),
+    );
+
+    expect(
+      MedicationAlarmService.computeNextTrigger(
+        morningMed.copyWith(sudahDiminum: true),
+        now: atSixAm,
+      ),
+      DateTime(2026, 12, 5, 7, 0),
+    );
+  });
+
+  testWidgets('Local medication alarm card toggles, triggers test alarm, and handles notification action',
+      (WidgetTester tester) async {
+    final JknController controller = await createTestController(authenticated: true);
+    await pumpJknApp(tester, controller);
+
+    expect(controller.medicationAlarms.scheduledAlarms.length, 3);
+
+    await tapVisible(tester, find.byKey(const Key('home-card-obat')));
+    expect(find.byKey(const Key('med-alarm-card')), findsOneWidget);
+    expect(find.text('Alarm Aktif'), findsOneWidget);
+
+    await tapVisible(tester, find.byKey(const Key('med-test-alarm-button')));
+    expect(controller.medicationAlarms.testAlarmTriggerCount, 1);
+
+    // Simulate tapping "Sudah Diminum" from lock-screen/tray notification
+    controller.medicationAlarms.onMarkedTakenFromNotification?.call('med-amlodipine');
+    await tester.pumpAndSettle();
+    expect(controller.account.medications.first.sudahDiminum, isTrue);
+    if (find.byKey(const Key('app-overlay-banner')).evaluate().isNotEmpty) {
+      await tapVisible(tester, find.text('Tutup'));
+    }
+
+    // Turn alarm off -> clears scheduled alarms
+    await tapVisible(tester, find.byKey(const Key('med-toggle-alarm-button')));
+    expect(controller.prefs.medicationAlarmsEnabled, isFalse);
+    expect(controller.medicationAlarms.scheduledAlarms, isEmpty);
+    expect(find.text('Alarm Mati'), findsOneWidget);
+
+    await finishTest(tester, controller);
+  });
+
+  testWidgets('JknThemeCache skips ThemeData rebuilds on banners, tabs, and TTS toggles',
+      (WidgetTester tester) async {
+    final JknController controller = await createTestController(authenticated: true);
+    final JknThemeCache themeCache = JknThemeCache();
+    await controller.initialize();
+    await tester.binding.setSurfaceSize(const Size(412, 915));
+    await tester.pumpWidget(
+      MobileJknLansiaApp(controller: controller, themeCache: themeCache),
+    );
+    await tester.pumpAndSettle();
+
+    expect(themeCache.themeBuildCount, 1);
+
+    // Non-visual actions must NOT rebuild ThemeData
+    await tapVisible(tester, find.byKey(const Key('home-speak-summary-button')));
+    await tapVisible(tester, find.byKey(const Key('home-speak-summary-button')));
+    await tapVisible(tester, find.byKey(const Key('nav-tab-menu')));
+    await tapVisible(tester, find.byKey(const Key('nav-tab-profil')));
+    await controller.setPrimaryContact('ec-pak-rt');
+    await tester.pumpAndSettle();
+    expect(themeCache.themeBuildCount, 1);
+
+    if (find.byKey(const Key('app-overlay-banner')).evaluate().isNotEmpty) {
+      await tapVisible(tester, find.text('Tutup'));
+    }
+
+    // Visual setting change MUST rebuild ThemeData exactly once more
+    await controller.setTextScale(TextScale.ekstra);
+    await tester.pumpAndSettle();
+    expect(themeCache.themeBuildCount, 2);
 
     await finishTest(tester, controller);
   });

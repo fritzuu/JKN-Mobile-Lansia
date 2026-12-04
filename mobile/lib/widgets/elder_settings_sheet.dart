@@ -85,25 +85,30 @@ class _ElderSettingsSheetState extends State<ElderSettingsSheet> {
                         ],
                       ),
                       SizedBox(height: palette.itemSpacing),
-                      ElderCompactButton(
-                        label: controller.isSpeaking
-                            ? 'Hentikan Suara Penjelasan'
-                            : 'Bacakan Penjelasan',
-                        icon: controller.isSpeaking
-                            ? Icons.stop_circle_rounded
-                            : Icons.volume_up_rounded,
-                        palette: palette,
-                        tone: controller.isSpeaking
-                            ? ElderCompactTone.amberSoft
-                            : ElderCompactTone.primarySoft,
-                        onPressed: () {
-                          if (controller.isSpeaking) {
-                            controller.stopVoice();
-                          } else {
-                            controller.speak(
-                              'Ini adalah pengaturan Mode Lansia. Pilih ukuran huruf Besar, Ekstra, atau Jumbo. Atau pilih satu tombol di tab Kondisi Saya seperti Mata Buram atau Tangan Gemetar.',
-                            );
-                          }
+                      ValueListenableBuilder<bool>(
+                        valueListenable: controller.speakingNotifier,
+                        builder: (_, bool speaking, _) {
+                          return ElderCompactButton(
+                            label: speaking
+                                ? 'Hentikan Suara Penjelasan'
+                                : 'Bacakan Penjelasan',
+                            icon: speaking
+                                ? Icons.stop_circle_rounded
+                                : Icons.volume_up_rounded,
+                            palette: palette,
+                            tone: speaking
+                                ? ElderCompactTone.amberSoft
+                                : ElderCompactTone.primarySoft,
+                            onPressed: () {
+                              if (speaking) {
+                                controller.stopVoice();
+                              } else {
+                                controller.speak(
+                                  'Ini adalah pengaturan Mode Lansia. Pilih ukuran huruf Besar, Ekstra, atau Jumbo. Atau pilih satu tombol di tab Kondisi Saya seperti Mata Buram atau Tangan Gemetar.',
+                                );
+                              }
+                            },
+                          );
                         },
                       ),
                     ],
@@ -323,6 +328,16 @@ class _ElderSettingsSheetState extends State<ElderSettingsSheet> {
                           palette: palette,
                           onTap: () => controller.updateElderToggles(
                             tactileFeedback: !prefs.tactileFeedback,
+                          ),
+                        ),
+                        SizedBox(height: palette.itemSpacing),
+                        _ManualPillToggleCard(
+                          title: 'Alarm Pengingat Obat',
+                          subtitle: 'Bunyikan alarm otomatis di jam minum obat harian',
+                          active: prefs.medicationAlarmsEnabled,
+                          palette: palette,
+                          onTap: () => controller.setMedicationAlarmsEnabled(
+                            !prefs.medicationAlarmsEnabled,
                           ),
                         ),
                       ],

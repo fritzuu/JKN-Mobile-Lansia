@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'models/jkn_models.dart';
 import 'screens/auth_screen.dart';
 import 'screens/card_screen.dart';
+import 'screens/clinic_locations_screen.dart';
 import 'screens/help_sos_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/menu_lainnya_screen.dart';
@@ -21,29 +22,45 @@ class MobileJknLansiaApp extends StatefulWidget {
   const MobileJknLansiaApp({
     super.key,
     required this.controller,
+    this.themeCache,
   });
 
   final JknController controller;
+  final JknThemeCache? themeCache;
 
   @override
   State<MobileJknLansiaApp> createState() => _MobileJknLansiaAppState();
 }
 
-class _MobileJknLansiaAppState extends State<MobileJknLansiaApp> {
+class _MobileJknLansiaAppState extends State<MobileJknLansiaApp>
+    with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
+  late final JknThemeCache _themeCache;
+  late JknVisualKey _lastVisualKey;
   bool _sheetPresented = false;
   bool _showRegisterWizard = false;
 
   @override
   void initState() {
     super.initState();
+    _themeCache = widget.themeCache ?? JknThemeCache();
+    _lastVisualKey = JknVisualKey.fromPrefs(widget.controller.prefs);
+    WidgetsBinding.instance.addObserver(this);
     widget.controller.addListener(_onControllerChanged);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_onControllerChanged);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      widget.controller.refreshNativeMedicationSync();
+    }
   }
 
   void _onControllerChanged() {
@@ -51,7 +68,12 @@ class _MobileJknLansiaAppState extends State<MobileJknLansiaApp> {
     if (widget.controller.isElderSettingsOpen && !_sheetPresented) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _presentElderSheet());
     }
-    setState(() {});
+    final JknVisualKey nextVisualKey =
+        JknVisualKey.fromPrefs(widget.controller.prefs);
+    if (nextVisualKey != _lastVisualKey) {
+      _lastVisualKey = nextVisualKey;
+      setState(() {});
+    }
   }
 
   Future<void> _presentElderSheet() async {
@@ -66,7 +88,8 @@ class _MobileJknLansiaAppState extends State<MobileJknLansiaApp> {
         return ListenableBuilder(
           listenable: widget.controller,
           builder: (_, _) {
-            final JknPalette livePalette = JknPalette.fromPrefs(widget.controller.prefs);
+            final (JknPalette livePalette, ThemeData _) =
+                _themeCache.resolve(widget.controller.prefs);
             return ElderSettingsSheet(
               controller: widget.controller,
               palette: livePalette,
@@ -84,13 +107,13 @@ class _MobileJknLansiaAppState extends State<MobileJknLansiaApp> {
   @override
   Widget build(BuildContext context) {
     final ElderPrefs prefs = widget.controller.prefs;
-    final JknPalette palette = JknPalette.fromPrefs(prefs);
+    final (JknPalette palette, ThemeData theme) = _themeCache.resolve(prefs);
 
     return MaterialApp(
       navigatorKey: _navKey,
       debugShowCheckedModeBanner: false,
       title: 'Mobile JKN — Mode Lansia',
-      theme: buildJknThemeData(palette),
+      theme: theme,
       builder: (BuildContext context, Widget? child) {
         final MediaQueryData mq = MediaQuery.of(context);
         final double osFactor = mq.textScaler.scale(1.0).clamp(1.0, 1.15);
@@ -100,14 +123,21 @@ class _MobileJknLansiaAppState extends State<MobileJknLansiaApp> {
         );
       },
       home: _showRegisterWizard
-          ? RegisterWizardScreen(
-              controller: widget.controller,
-              palette: palette,
-              onCancel: () => setState(() => _showRegisterWizard = false),
+          ? ListenableBuilder(
+              listenable: widget.controller,
+              builder: (_, _) {
+                final (JknPalette livePalette, ThemeData _) =
+                    _themeCache.resolve(widget.controller.prefs);
+                return RegisterWizardScreen(
+                  controller: widget.controller,
+                  palette: livePalette,
+                  onCancel: () => setState(() => _showRegisterWizard = false),
+                );
+              },
             )
           : _MainGateOrShell(
               controller: widget.controller,
-              palette: palette,
+              themeCache: _themeCache,
               onOpenRegister: () => setState(() => _showRegisterWizard = true),
             ),
     );
@@ -117,35 +147,28 @@ class _MobileJknLansiaAppState extends State<MobileJknLansiaApp> {
 class _MainGateOrShell extends StatelessWidget {
   const _MainGateOrShell({
     required this.controller,
-    required this.palette,
+    required this.themeCache,
     required this.onOpenRegister,
   });
 
   final JknController controller;
-  final JknPalette palette;
+  final JknThemeCache themeCache;
   final VoidCallback onOpenRegister;
 
   @override
   Widget build(BuildContext context) {
-    final bool authenticated = controller.prefs.isAuthenticated;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (BuildContext context, Widget? _) {
+        final (JknPalette palette, ThemeData _) =
+            themeCache.resolve(controller.prefs);
+        final bool authenticated = controller.prefs.isAuthenticated;
 
-    if (!authenticated) {
-      return Scaffold(
-        backgroundColor: palette.background,
-        body: Column(
-          children: <Widget>[
-            if (controller.isSpeaking)
-              SafeArea(
-                bottom: false,
-                child: _VoicePlayingBar(controller: controller, palette: palette),
-              ),
-            if (controller.bannerMessage != null)
-              SafeArea(
-                bottom: false,
-                top: !controller.isSpeaking,
-                child: _InlineStatusBanner(controller: controller, palette: palette),
-              ),
-            Expanded(
+        if (!authenticated) {
+          return Scaffold(
+            backgroundColor: palette.background,
+            body: _withBannerOverlay(
+              palette: palette,
               child: AuthScreen(
                 controller: controller,
                 palette: palette,
@@ -153,105 +176,133 @@ class _MainGateOrShell extends StatelessWidget {
                 onOpenRegister: onOpenRegister,
               ),
             ),
-          ],
-        ),
-      );
-    }
-
-    final SubScreen sub = controller.subScreen;
-    final bool inSubScreen = sub != SubScreen.none;
-    final bool showTopHeader = inSubScreen || controller.activeTab != TabRoute.beranda;
-
-    final String resolvedHeaderTitle = inSubScreen
-        ? switch (sub) {
-            SubScreen.kartu => 'Kartu Digital JKN',
-            SubScreen.daftarAntrean => 'Antrean Dokter',
-            SubScreen.tiket =>
-              controller.ticketInitialSubTab == 1 ? 'Pengingat Obat' : 'Tiket & Obat',
-            SubScreen.panduanSos => 'Telepon Keluarga',
-            SubScreen.none => 'Beranda',
-          }
-        : switch (controller.activeTab) {
-            TabRoute.menu => 'Menu Lainnya',
-            TabRoute.notifikasi => 'Notifikasi',
-            TabRoute.profil => 'Profil Peserta',
-            TabRoute.beranda => 'Beranda',
-          };
-
-    Widget bodyWidget;
-    if (inSubScreen) {
-      bodyWidget = switch (sub) {
-        SubScreen.none => HomeScreen(controller: controller, palette: palette),
-        SubScreen.kartu => CardScreen(controller: controller, palette: palette),
-        SubScreen.daftarAntrean =>
-          QueueWizardScreen(controller: controller, palette: palette),
-        SubScreen.tiket => TicketScreen(
-            controller: controller,
-            palette: palette,
-            initialSubTab: controller.ticketInitialSubTab,
-          ),
-        SubScreen.panduanSos => HelpSosScreen(
-            controller: controller,
-            palette: palette,
-            initialSubTab: controller.helpInitialSubTab,
-          ),
-      };
-    } else {
-      bodyWidget = switch (controller.activeTab) {
-        TabRoute.beranda => HomeScreen(controller: controller, palette: palette),
-        TabRoute.menu => MenuLainnyaScreen(
-            controller: controller,
-            palette: palette,
-            onOpenRegister: onOpenRegister,
-          ),
-        TabRoute.notifikasi =>
-          NotificationsScreen(controller: controller, palette: palette),
-        TabRoute.profil => ProfileScreen(
-            controller: controller,
-            palette: palette,
-            onOpenRegister: onOpenRegister,
-          ),
-      };
-    }
-
-    return PopScope(
-      canPop: !inSubScreen && controller.activeTab == TabRoute.beranda && !controller.canGoBack,
-      onPopInvokedWithResult: (bool didPop, _) {
-        if (!didPop && (inSubScreen || controller.activeTab != TabRoute.beranda)) {
-          controller.goBack();
+          );
         }
-      },
-      child: Scaffold(
-        backgroundColor: palette.background,
-        body: Column(
-          children: <Widget>[
-            if (showTopHeader)
-              _ElderSubHeaderBar(
-                title: resolvedHeaderTitle,
+
+        final SubScreen sub = controller.subScreen;
+        final bool inSubScreen = sub != SubScreen.none;
+        final bool showTopHeader = inSubScreen || controller.activeTab != TabRoute.beranda;
+
+        final String resolvedHeaderTitle = inSubScreen
+            ? switch (sub) {
+                SubScreen.kartu => 'Kartu Digital JKN',
+                SubScreen.daftarAntrean => 'Antrean Dokter',
+                SubScreen.tiket =>
+                  controller.ticketInitialSubTab == 1 ? 'Pengingat Obat' : 'Tiket & Obat',
+                SubScreen.panduanSos => 'Telepon Keluarga',
+                SubScreen.lokasiKlinik => 'Info Lokasi Klinik & RS',
+                SubScreen.none => 'Beranda',
+              }
+            : switch (controller.activeTab) {
+                TabRoute.menu => 'Menu Lainnya',
+                TabRoute.notifikasi => 'Notifikasi',
+                TabRoute.profil => 'Profil Peserta',
+                TabRoute.beranda => 'Beranda',
+              };
+
+        Widget bodyWidget;
+        if (inSubScreen) {
+          bodyWidget = switch (sub) {
+            SubScreen.none => HomeScreen(controller: controller, palette: palette),
+            SubScreen.kartu => CardScreen(controller: controller, palette: palette),
+            SubScreen.daftarAntrean =>
+              QueueWizardScreen(controller: controller, palette: palette),
+            SubScreen.tiket => TicketScreen(
+                controller: controller,
                 palette: palette,
-                onBack: controller.goBack,
-                onHome: controller.goHome,
+                initialSubTab: controller.ticketInitialSubTab,
               ),
-            if (controller.isSpeaking)
-              SafeArea(
-                bottom: false,
-                top: !showTopHeader,
-                child: _VoicePlayingBar(controller: controller, palette: palette),
+            SubScreen.panduanSos => HelpSosScreen(
+                controller: controller,
+                palette: palette,
+                initialSubTab: controller.helpInitialSubTab,
               ),
-            if (controller.bannerMessage != null)
-              SafeArea(
-                bottom: false,
-                top: !showTopHeader && !controller.isSpeaking,
-                child: _InlineStatusBanner(controller: controller, palette: palette),
+            SubScreen.lokasiKlinik => ClinicLocationsScreen(
+                controller: controller,
+                palette: palette,
               ),
-            Expanded(child: bodyWidget),
-          ],
+          };
+        } else {
+          bodyWidget = switch (controller.activeTab) {
+            TabRoute.beranda => HomeScreen(controller: controller, palette: palette),
+            TabRoute.menu => MenuLainnyaScreen(
+                controller: controller,
+                palette: palette,
+                onOpenRegister: onOpenRegister,
+              ),
+            TabRoute.notifikasi =>
+              NotificationsScreen(controller: controller, palette: palette),
+            TabRoute.profil => ProfileScreen(
+                controller: controller,
+                palette: palette,
+                onOpenRegister: onOpenRegister,
+              ),
+          };
+        }
+
+        return PopScope(
+          canPop:
+              !inSubScreen && controller.activeTab == TabRoute.beranda && !controller.canGoBack,
+          onPopInvokedWithResult: (bool didPop, _) {
+            if (!didPop && (inSubScreen || controller.activeTab != TabRoute.beranda)) {
+              controller.goBack();
+            }
+          },
+          child: Scaffold(
+            backgroundColor: palette.background,
+            body: _withBannerOverlay(
+              palette: palette,
+              child: Column(
+                children: <Widget>[
+                  if (showTopHeader)
+                    _ElderSubHeaderBar(
+                      title: resolvedHeaderTitle,
+                      palette: palette,
+                      onBack: controller.goBack,
+                      onHome: controller.goHome,
+                    ),
+                  Expanded(child: bodyWidget),
+                ],
+              ),
+            ),
+            bottomNavigationBar: _AdaptiveBottomNav(
+              controller: controller,
+              palette: palette,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _withBannerOverlay({
+    required JknPalette palette,
+    required Widget child,
+  }) {
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        child,
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: SafeArea(
+            bottom: false,
+            child: ValueListenableBuilder<StatusBannerData?>(
+              valueListenable: controller.bannerNotifier,
+              builder: (_, StatusBannerData? banner, _) {
+                if (banner == null) return const SizedBox.shrink();
+                return _OverlayStatusBanner(
+                  banner: banner,
+                  onDismiss: controller.dismissBanner,
+                  palette: palette,
+                );
+              },
+            ),
+          ),
         ),
-        bottomNavigationBar: _AdaptiveBottomNav(
-          controller: controller,
-          palette: palette,
-        ),
-      ),
+      ],
     );
   }
 }
@@ -282,38 +333,42 @@ class _ElderSubHeaderBar extends StatelessWidget {
       child: SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                runSpacing: 8,
-                spacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
-                  ElderCompactButton(
-                    key: const Key('subscreen-back-home-button'),
-                    label: 'Kembali',
-                    icon: Icons.arrow_back_rounded,
-                    palette: palette,
-                    tone: ElderCompactTone.neutral,
-                    onPressed: onBack,
+                  Flexible(
+                    child: ElderCompactButton(
+                      key: const Key('subscreen-back-home-button'),
+                      label: 'Kembali',
+                      icon: Icons.arrow_back_rounded,
+                      palette: palette,
+                      tone: ElderCompactTone.neutral,
+                      onPressed: onBack,
+                    ),
                   ),
-                  ElderCompactButton(
-                    key: const Key('appbar-home-button'),
-                    label: 'Beranda',
-                    icon: Icons.home_rounded,
-                    palette: palette,
-                    tone: ElderCompactTone.primarySoft,
-                    onPressed: onHome,
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: ElderCompactButton(
+                      key: const Key('appbar-home-button'),
+                      label: 'Beranda',
+                      icon: Icons.home_rounded,
+                      palette: palette,
+                      tone: ElderCompactTone.primarySoft,
+                      onPressed: onHome,
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               Text(
                 title,
-                style: palette.pageTitleStyle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: palette.sectionTitleStyle,
               ),
             ],
           ),
@@ -323,83 +378,34 @@ class _ElderSubHeaderBar extends StatelessWidget {
   }
 }
 
-class _VoicePlayingBar extends StatelessWidget {
-  const _VoicePlayingBar({
-    required this.controller,
+class _OverlayStatusBanner extends StatelessWidget {
+  const _OverlayStatusBanner({
+    required this.banner,
+    required this.onDismiss,
     required this.palette,
   });
 
-  final JknController controller;
+  final StatusBannerData banner;
+  final VoidCallback onDismiss;
   final JknPalette palette;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: palette.surfaceSoft,
-          borderRadius: BorderRadius.circular(palette.controlRadius),
-          border: Border.all(
-            color: palette.primaryBlue,
-            width: palette.activeBorderWidth,
-          ),
-        ),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          runSpacing: 8,
-          spacing: 10,
-          children: <Widget>[
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Icon(Icons.volume_up_rounded, color: palette.primaryBlue, size: 24),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    'Suara panduan sedang aktif',
-                    style: palette.bodyStyle(16).copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: palette.deepNavy,
-                        ),
-                  ),
-                ),
-              ],
-            ),
-            ElderCompactButton(
-              key: const Key('voice-stop-button'),
-              label: 'Hentikan Suara',
-              icon: Icons.stop_circle_rounded,
-              palette: palette,
-              tone: ElderCompactTone.amberSoft,
-              onPressed: controller.stopVoice,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _InlineStatusBanner extends StatelessWidget {
-  const _InlineStatusBanner({
-    required this.controller,
-    required this.palette,
-  });
-
-  final JknController controller;
-  final JknPalette palette;
-
-  @override
-  Widget build(BuildContext context) {
-    final bool isError = controller.bannerIsError;
+    final bool isError = banner.isError;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: Material(
+        key: const Key('app-overlay-banner'),
+        elevation: 8,
+        shadowColor: Colors.black45,
         color: isError ? palette.dangerRed : palette.deepNavy,
-        borderRadius: BorderRadius.circular(palette.controlRadius),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(palette.controlRadius),
+          side: BorderSide(
+            color: Colors.white.withValues(alpha: 0.25),
+            width: 1.5,
+          ),
+        ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Row(
@@ -412,7 +418,7 @@ class _InlineStatusBanner extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  controller.bannerMessage ?? '',
+                  banner.message,
                   style: palette.bodyStyle(16).copyWith(
                         color: Colors.white,
                         fontWeight: FontWeight.w700,
@@ -424,7 +430,7 @@ class _InlineStatusBanner extends StatelessWidget {
                 button: true,
                 label: 'Tutup pesan status',
                 child: TextButton(
-                  onPressed: controller.dismissBanner,
+                  onPressed: onDismiss,
                   style: TextButton.styleFrom(
                     foregroundColor: Colors.white,
                     minimumSize: Size(48, palette.compactButtonHeight),

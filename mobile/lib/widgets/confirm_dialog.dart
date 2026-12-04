@@ -24,7 +24,7 @@ Future<bool> showElderConfirmDialog({
           borderRadius: BorderRadius.circular(palette.cardRadius),
           side: BorderSide(color: palette.border, width: palette.borderWidth),
         ),
-        child: Padding(
+        child: SingleChildScrollView(
           padding: palette.cardPadding,
           child: Column(
             mainAxisSize: MainAxisSize.min,

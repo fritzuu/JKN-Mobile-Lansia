@@ -67,31 +67,36 @@ class NotificationsScreen extends StatelessWidget {
                 ),
               ],
               SizedBox(height: palette.itemSpacing + 2),
-              ElderCompactButton(
-                key: const Key('notif-speak-all-button'),
-                label: controller.isSpeaking
-                    ? 'Hentikan Suara Pengingat'
-                    : 'Bacakan Pengingat Hari Ini',
-                icon: controller.isSpeaking
-                    ? Icons.stop_circle_rounded
-                    : Icons.volume_up_rounded,
-                palette: palette,
-                fullWidth: true,
-                tone: controller.isSpeaking
-                    ? ElderCompactTone.amberSoft
-                    : ElderCompactTone.primarySoft,
-                onPressed: () {
-                  if (controller.isSpeaking) {
-                    controller.stopVoice();
-                    return;
-                  }
-                  final String ticketSpeech = ticket == null
-                      ? ''
-                      : 'Anda punya tiket aktif nomor ${ticket.nomorAntrean} di ${ticket.namaFasilitas}, perkiraan pukul ${ticket.perkiraanDipanggil}. ';
-                  final String medSpeech = pendingMeds.isEmpty
-                      ? 'Semua obat rutin hari ini sudah diminum.'
-                      : 'Ada ${pendingMeds.length} obat yang belum diminum hari ini, yaitu ${pendingMeds.map((MedicationItem m) => m.namaObat).join(", ")}.';
-                  controller.speak('$ticketSpeech$medSpeech');
+              ValueListenableBuilder<bool>(
+                valueListenable: controller.speakingNotifier,
+                builder: (_, bool speaking, _) {
+                  return ElderCompactButton(
+                    key: const Key('notif-speak-all-button'),
+                    label: speaking
+                        ? 'Hentikan Suara Pengingat'
+                        : 'Bacakan Pengingat Hari Ini',
+                    icon: speaking
+                        ? Icons.stop_circle_rounded
+                        : Icons.volume_up_rounded,
+                    palette: palette,
+                    fullWidth: true,
+                    tone: speaking
+                        ? ElderCompactTone.amberSoft
+                        : ElderCompactTone.primarySoft,
+                    onPressed: () {
+                      if (speaking) {
+                        controller.stopVoice();
+                        return;
+                      }
+                      final String ticketSpeech = ticket == null
+                          ? ''
+                          : 'Anda punya tiket aktif nomor ${ticket.nomorAntrean} di ${ticket.namaFasilitas}, perkiraan pukul ${ticket.perkiraanDipanggil}. ';
+                      final String medSpeech = pendingMeds.isEmpty
+                          ? 'Semua obat rutin hari ini sudah diminum.'
+                          : 'Ada ${pendingMeds.length} obat yang belum diminum hari ini, yaitu ${pendingMeds.map((MedicationItem m) => m.namaObat).join(", ")}.';
+                      controller.speak('$ticketSpeech$medSpeech');
+                    },
+                  );
                 },
               ),
             ],
@@ -220,7 +225,8 @@ class NotificationsScreen extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             StatusBadge(
-                              label: 'Jadwal ${medicationScheduleLabel(med.jadwal)}',
+                              label:
+                                  'Jadwal ${medicationScheduleLabel(med.jadwal)} • ${med.formattedAlarmTime}',
                               palette: palette,
                               tone: StatusTone.warning,
                             ),

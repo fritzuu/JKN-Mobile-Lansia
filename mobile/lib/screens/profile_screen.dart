@@ -122,7 +122,7 @@ class ProfileScreen extends StatelessWidget {
 
         ElderNavRow(
           title: 'Kartu Digital JKN & Klinik Utama',
-          subtitle: 'Lihat kartu BPJS dan atur Klinik Utama',
+          subtitle: 'Lihat kartu BPJS & klinik',
           icon: Icons.credit_card_rounded,
           iconBg: palette.surfaceSoft,
           iconColor: palette.primaryBlue,
@@ -132,7 +132,7 @@ class ProfileScreen extends StatelessWidget {
         SizedBox(height: palette.itemSpacing),
         ElderNavRow(
           title: 'Telepon Keluarga (${controller.account.emergencyContacts.length})',
-          subtitle: 'Kelola kontak keluarga dan layanan darurat',
+          subtitle: 'Kontak keluarga & darurat',
           icon: Icons.phone_in_talk_rounded,
           iconBg: const Color(0xFFFEE2E2),
           iconColor: palette.dangerRed,
@@ -142,7 +142,7 @@ class ProfileScreen extends StatelessWidget {
         SizedBox(height: palette.itemSpacing),
         ElderNavRow(
           title: 'Mode Lansia & Ukuran Huruf',
-          subtitle: 'Atur besar tulisan, warna nyaman, atau suara panduan',
+          subtitle: 'Huruf besar, warna & suara',
           icon: Icons.tune_rounded,
           iconBg: const Color(0xFFEDE9FE),
           iconColor: const Color(0xFF6D28D9),

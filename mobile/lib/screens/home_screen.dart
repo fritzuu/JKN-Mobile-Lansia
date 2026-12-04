@@ -30,24 +30,32 @@ class HomeScreen extends StatelessWidget {
     final QueueTicket? activeTicket = controller.activeTicket;
     final int pendingMeds = controller.pendingMedicationCount;
 
-    final Widget pillVoiceButton = ElderCompactButton(
-      key: const Key('home-speak-summary-button'),
-      label: controller.isSpeaking ? 'Hentikan Suara' : 'Bacakan',
-      icon: controller.isSpeaking ? Icons.stop_circle_rounded : Icons.volume_up_rounded,
-      palette: palette,
-      tone: controller.isSpeaking
-          ? ElderCompactTone.amberSoft
-          : ElderCompactTone.primarySoft,
-      onPressed: () {
-        if (controller.isSpeaking) {
-          controller.stopVoice();
-          return;
-        }
-        final String ticketInfo = activeTicket == null
-            ? 'Saat ini belum ada tiket antrean aktif.'
-            : 'Anda memiliki tiket antrean nomor ${activeTicket.nomorAntrean} di ${activeTicket.namaFasilitas}.';
-        controller.speak(
-          'Halo ${patient.sapaan}. Pilih Kartu Digital JKN, Antrean Dokter, Pengingat Obat, atau Telepon Keluarga. $ticketInfo',
+    final double dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 3.0);
+    final int iconCachePx = (60 * dpr).round();
+
+    final Widget pillVoiceButton = ValueListenableBuilder<bool>(
+      valueListenable: controller.speakingNotifier,
+      builder: (_, bool speaking, _) {
+        return ElderCompactButton(
+          key: const Key('home-speak-summary-button'),
+          label: speaking ? 'Hentikan Suara' : 'Bacakan',
+          icon: speaking ? Icons.stop_circle_rounded : Icons.volume_up_rounded,
+          palette: palette,
+          tone: speaking
+              ? ElderCompactTone.amberSoft
+              : ElderCompactTone.primarySoft,
+          onPressed: () {
+            if (speaking) {
+              controller.stopVoice();
+              return;
+            }
+            final String ticketInfo = activeTicket == null
+                ? 'Saat ini belum ada tiket antrean aktif.'
+                : 'Anda memiliki tiket antrean nomor ${activeTicket.nomorAntrean} di ${activeTicket.namaFasilitas}.';
+            controller.speak(
+              'Halo ${patient.sapaan}. Pilih Kartu Digital JKN, Antrean Dokter, Pengingat Obat, atau Telepon Keluarga. $ticketInfo',
+            );
+          },
         );
       },
     );
@@ -59,12 +67,14 @@ class HomeScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: 28),
       children: <Widget>[
-        JknHeroHeader(
-          palette: palette,
-          eyebrow: 'Selamat pagi,',
-          headline: '${patient.sapaan}!',
-          onOpenElderSettings: controller.openElderSettings,
-          extraAction: pillVoiceButton,
+        RepaintBoundary(
+          child: JknHeroHeader(
+            palette: palette,
+            eyebrow: 'Selamat pagi,',
+            headline: '${patient.sapaan}!',
+            onOpenElderSettings: controller.openElderSettings,
+            extraAction: pillVoiceButton,
+          ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
@@ -106,6 +116,7 @@ class HomeScreen extends StatelessWidget {
                           ),
                           child: Image.asset(
                             'assets/images/icon-kartu-jkn.png',
+                            cacheWidth: iconCachePx,
                             fit: BoxFit.contain,
                             errorBuilder: (_, _, _) => Icon(
                               Icons.badge_rounded,
@@ -193,6 +204,7 @@ class HomeScreen extends StatelessWidget {
                           ),
                           child: Image.asset(
                             'assets/images/icon-antrean-rs.png',
+                            cacheWidth: iconCachePx,
                             fit: BoxFit.contain,
                             errorBuilder: (_, _, _) => Icon(
                               Icons.local_hospital_rounded,
@@ -337,7 +349,7 @@ class HomeScreen extends StatelessWidget {
               // Standardized Panduan & Bantuan navigation row
               ElderNavRow(
                 title: 'Panduan & Bantuan',
-                subtitle: 'Cara pakai aplikasi & tanya jawab singkat',
+                subtitle: 'Cara pakai & tanya jawab',
                 icon: Icons.help_outline_rounded,
                 iconBg: palette.surfaceSoft,
                 iconColor: palette.primaryBlue,
@@ -380,6 +392,8 @@ class _CompactServiceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final BorderRadius radius = BorderRadius.circular(palette.cardRadius);
+    final int tileIconCachePx =
+        (58 * MediaQuery.devicePixelRatioOf(context).clamp(1.0, 3.0)).round();
 
     final Widget iconBox = Container(
       width: 58,
@@ -392,6 +406,7 @@ class _CompactServiceTile extends StatelessWidget {
       ),
       child: Image.asset(
         assetPath,
+        cacheWidth: tileIconCachePx,
         fit: BoxFit.contain,
         errorBuilder: (_, _, _) => Icon(
           Icons.medical_services_rounded,
