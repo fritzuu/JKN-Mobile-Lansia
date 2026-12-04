@@ -1,193 +1,316 @@
-import { CalendarPlus, CreditCard, PhoneCall, Ticket, Volume2 } from 'lucide-react';
-import { PATIENT_DATA } from '../../data/mockPatientData.ts';
-import type { QueueTicket, TabRoute, VoicePrompt } from '../../schemas/jknSchemas.ts';
-import { AccessibleButton } from '../ui/AccessibleButton.tsx';
-import { StatusBadge } from '../ui/StatusBadge.tsx';
+import {
+  ChevronRight,
+  Info,
+  UserCheck,
+  Volume2,
+} from 'lucide-react';
+import type { Patient, QueueTicket, VoicePrompt } from '../../schemas/jknSchemas.ts';
+import { GrandparentsHeroSvg, MobileJknBrandLogo } from '../ui/GrandparentsHeroSvg.tsx';
+
+export type HomeFeatureDestination =
+  | 'kartu'
+  | 'antre'
+  | 'tiket'
+  | 'obat'
+  | 'bantuan-sos'
+  | 'panduan';
 
 interface HomeScreenProps {
   isEkstra: boolean;
+  isJumbo: boolean;
+  isCustomAccount: boolean;
+  activeProfile: Patient;
   activeTicket: QueueTicket | null;
-  onStartBooking: () => void;
-  onNavigateTab: (tab: TabRoute) => void;
+  pendingMedsCount: number;
+  onNavigateFeature: (dest: HomeFeatureDestination) => void;
+  onOpenComfortDrawer: () => void;
   onSpeak: (prompt: VoicePrompt) => void;
 }
 
 export function HomeScreen({
   isEkstra,
+  isJumbo,
+  isCustomAccount,
+  activeProfile,
   activeTicket,
-  onStartBooking,
-  onNavigateTab,
+  pendingMedsCount,
+  onNavigateFeature,
+  onOpenComfortDrawer,
   onSpeak,
 }: HomeScreenProps) {
-  const titleSize = isEkstra ? 'text-[26px]' : 'text-[22px]';
-  const descSize = isEkstra ? 'text-[19px]' : 'text-[16px]';
+  const heroTitleSize = isJumbo ? 'text-[28px]' : isEkstra ? 'text-[26px]' : 'text-[24px]';
+  const cardTitleSize = isJumbo ? 'text-[24px]' : isEkstra ? 'text-[22px]' : 'text-[19px]';
+  const subSize = isJumbo ? 'text-[18px]' : isEkstra ? 'text-[17px]' : 'text-[15px]';
+  const tileTitleSize = isJumbo ? 'text-[22px]' : isEkstra ? 'text-[19px]' : 'text-[17px]';
+  const tileSubSize = isJumbo ? 'text-[18px]' : isEkstra ? 'text-[16px]' : 'text-[14px]';
 
-  const handleReadHome = () => {
-    if (!activeTicket) {
+  const handleGreetingVoice = () => {
+    if (activeTicket) {
       onSpeak({
-        clipId: 'home-no-ticket',
-        text: `Selamat datang ${PATIENT_DATA.sapaan}. Kartu BPJS Anda aktif dan aman. Anda belum memiliki tiket antrean aktif. Di bawah ada 4 tombol utama: Daftar Antrean Berobat, Kartu BPJS Digital, Tiket dan Jadwal Kontrol, serta Bantuan dan Darurat.`,
+        clipId: isCustomAccount
+          ? undefined
+          : activeTicket.jenis === 'fkrtl'
+            ? 'home-ticket-rs'
+            : 'home-ticket-klinik',
+        text: `Selamat pagi ${activeProfile.sapaan}. Antrean nomor ${activeTicket.nomorAntrean} di ${activeTicket.namaFasilitas} siap.`,
       });
-      return;
+    } else {
+      onSpeak({
+        clipId: isCustomAccount ? undefined : 'home-no-ticket',
+        text: `Selamat pagi ${activeProfile.sapaan}. Pilih Kartu Digital JKN atau Antrean Online untuk mendaftar berobat ke klinik atau rumah sakit.`,
+      });
     }
-    onSpeak({
-      clipId: activeTicket.jenis === 'fkrtl' ? 'home-ticket-rs' : 'home-ticket-klinik',
-      text: `Selamat datang ${PATIENT_DATA.sapaan}. Kartu BPJS Anda aktif dan aman. Anda punya tiket antrean aktif nomor ${activeTicket.nomorAntrean} di ${activeTicket.namaFasilitas}.`,
-    });
   };
 
   return (
-    <section aria-label="Beranda Mode Lansia" className="space-y-5">
-      <div className="rounded-3xl bg-white border-2 border-[#CBD5E1] p-5 space-y-3 shadow-sm">
-        <div className="flex items-start justify-between gap-3">
-          <div className="space-y-1">
-            <p className={`${isEkstra ? 'text-[19px]' : 'text-[17px]'} font-bold text-[#334155]`}>
-              Selamat Datang,
-            </p>
-            <h1 className={`${isEkstra ? 'text-[28px]' : 'text-[24px]'} font-extrabold text-[#0F172A] leading-tight`}>
-              {PATIENT_DATA.sapaan}
-            </h1>
-          </div>
+    <section aria-label="Beranda JKN Lansia" className="pb-2">
+      {/* Sky-Blue Wave Hero matching Reference UI */}
+      <div className="relative px-4 pt-3 pb-3 space-y-1.5 overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="hero-wave-surface pointer-events-none absolute inset-0 bg-cover bg-top bg-no-repeat"
+          style={{ backgroundImage: "url('/images/hero-wave-bg.jpg')" }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-b from-transparent to-[#F2F6FC]"
+        />
+        <div className="relative flex flex-wrap items-center justify-between gap-2">
+          <MobileJknBrandLogo />
           <button
             type="button"
-            onClick={handleReadHome}
-            aria-label="Bacakan halaman beranda dengan suara"
-            className="min-h-[56px] min-w-[56px] px-3 rounded-2xl border-2 border-[#0A4D8C] bg-[#EFF6FF] text-[#0A4D8C] font-bold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer focus-visible:outline-4 focus-visible:outline-[#0A4D8C]"
+            onClick={onOpenComfortDrawer}
+            className={`min-h-[46px] px-3.5 py-1.5 rounded-full bg-white/95 border border-[#BFDBFE] text-[#0F172A] font-extrabold inline-flex items-center gap-1.5 shadow-sm cursor-pointer hover:bg-[#EFF6FF] ${
+              isJumbo ? 'text-[17px]' : isEkstra ? 'text-[16px]' : 'text-[14px]'
+            }`}
           >
-            <Volume2 className="w-6 h-6" aria-hidden="true" />
-            <span className="text-[15px] font-extrabold">Baca</span>
+            <UserCheck className="w-4 h-4 text-[#0A56B3] shrink-0" aria-hidden="true" />
+            <span>Mode Lansia</span>
+            <ChevronRight className="w-4 h-4 text-[#0A56B3] shrink-0" aria-hidden="true" />
           </button>
         </div>
 
-        <StatusBadge tone="aktif" label="BPJS AKTIF & AMAN" isEkstra={isEkstra} />
-        <p className={`${descSize} text-[#334155] font-semibold`}>
-          {PATIENT_DATA.kelasRawat}
-        </p>
+        <div className="relative flex items-end justify-between gap-2 pt-1">
+          <div className="space-y-2 min-w-0 flex-1">
+            <div>
+              <span
+                className={`block font-bold text-[#0F172A] leading-snug ${
+                  isJumbo ? 'text-[20px]' : 'text-[18px]'
+                }`}
+              >
+                Selamat pagi,
+              </span>
+              <h1 className={`${heroTitleSize} font-black text-[#0F172A] leading-tight break-words`}>
+                {activeProfile.sapaan}!
+              </h1>
+              <p className={`${subSize} font-semibold text-[#1E293B] mt-0.5`}>
+                Sehat selalu bersama JKN
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleGreetingVoice}
+              className={`min-h-[46px] px-3.5 py-1.5 rounded-full bg-white/95 border border-[#0A56B3] text-[#0A56B3] font-extrabold inline-flex items-center gap-1.5 shadow-sm cursor-pointer hover:bg-[#EFF6FF] ${
+                isJumbo ? 'text-[17px]' : isEkstra ? 'text-[16px]' : 'text-[14px]'
+              }`}
+            >
+              <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Bacakan Halaman</span>
+            </button>
+          </div>
+          <GrandparentsHeroSvg compact={isJumbo} />
+        </div>
       </div>
 
-      {/* Active Ticket Banner — strictly positive view action to prevent accidental cancel */}
-      {activeTicket ? (
-        <div className="rounded-3xl bg-[#EFF6FF] border-2 border-[#0A4D8C] p-5 space-y-3 shadow-sm">
-          <div className="flex items-center justify-between gap-2">
-            <StatusBadge tone="terjadwal" label="TIKET ANTREAN AKTIF" isEkstra={isEkstra} />
-          </div>
-          <div className="flex items-baseline justify-between gap-3">
-            <div>
-              <p className="text-[15px] font-bold text-[#334155]">Nomor Antrean Anda</p>
-              <p className="text-[44px] font-extrabold text-[#0A4D8C] leading-none tracking-tight">
-                {activeTicket.nomorAntrean}
-              </p>
+      {/* 4 Essential Feature Cards (Slide 6 Paper: Maksimal 2-4 kartu fungsi esensial) */}
+      <div className="px-4 space-y-3">
+        {/* Card #1: Kartu Digital JKN */}
+        <button
+          type="button"
+          onClick={() => {
+            onNavigateFeature('kartu');
+          }}
+          className="w-full min-h-[88px] rounded-3xl bg-gradient-to-r from-[#0A56B3] to-[#0284C7] text-white p-4 flex items-center justify-between gap-3 text-left shadow-md cursor-pointer hover:brightness-105 active:translate-y-[1px] transition-all"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-16 h-14 rounded-2xl bg-white/95 border border-white/60 p-1.5 flex items-center justify-center shrink-0 shadow-sm">
+              <img
+                src="/images/icon-kartu-jkn.png"
+                alt=""
+                aria-hidden="true"
+                className="w-full h-full object-contain"
+              />
             </div>
-            <div className="text-right">
-              <p className="text-[15px] font-bold text-[#334155]">Perkiraan Jam</p>
-              <p className="text-[22px] font-extrabold text-[#0F172A]">
-                {activeTicket.perkiraanDipanggil}
-              </p>
+            <div className="min-w-0">
+              <span className={`block ${cardTitleSize} font-extrabold leading-snug break-words`}>
+                Kartu Digital JKN
+              </span>
+              <span className={`block ${subSize} font-semibold text-white/95 leading-snug`}>
+                Lihat kartu BPJS &amp; Mode Loket
+              </span>
             </div>
           </div>
-          <p className={`${descSize} font-bold text-[#0F172A]`}>
-            {activeTicket.namaFasilitas} — {activeTicket.hariLabel}
-          </p>
-          <p className="text-[15px] font-semibold text-[#334155]">
-            Pasien: <span className="font-bold text-[#0F172A]">{activeTicket.namaPasien}</span>
-          </p>
-          <AccessibleButton
-            variant="navy"
-            size="xl"
-            isEkstra={isEkstra}
-            icon={<Ticket className="w-6 h-6" />}
+          <span className="w-9 h-9 rounded-full bg-white text-[#0A56B3] flex items-center justify-center shrink-0">
+            <ChevronRight className="w-5 h-5" aria-hidden="true" />
+          </span>
+        </button>
+
+        {/* Card #2: Antrean Online (or Active Queue Status) */}
+        {activeTicket ? (
+          <button
+            type="button"
             onClick={() => {
-              onNavigateTab('tiket');
+              onNavigateFeature('tiket');
             }}
+            className="w-full min-h-[88px] rounded-3xl bg-[#ECFDF5] border-2 border-[#03543F] p-4 flex items-center justify-between gap-3 text-left shadow-sm cursor-pointer hover:bg-[#DCFCE7]"
           >
-            Buka Tiket Antrean Saya
-          </AccessibleButton>
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-16 h-14 rounded-2xl bg-white border border-[#10B981] p-1.5 flex items-center justify-center shrink-0 shadow-sm">
+                <img
+                  src="/images/icon-antrean-rs.png"
+                  alt=""
+                  aria-hidden="true"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <div className="min-w-0">
+                <span className="inline-block px-2.5 py-0.5 rounded-md bg-[#03543F] text-white text-[13px] font-black tracking-wide mb-0.5">
+                  TIKET AKTIF • {activeTicket.nomorAntrean}
+                </span>
+                <span className={`block ${cardTitleSize} font-extrabold text-[#0F172A] break-words leading-snug`}>
+                  {activeTicket.namaFasilitas}
+                </span>
+                <span className={`block ${subSize} font-semibold text-[#03543F] leading-snug`}>
+                  {activeTicket.hariLabel} • Perkiraan {activeTicket.perkiraanDipanggil}
+                </span>
+              </div>
+            </div>
+            <span className="w-9 h-9 rounded-full bg-white border border-[#03543F] text-[#03543F] flex items-center justify-center shrink-0">
+              <ChevronRight className="w-5 h-5" aria-hidden="true" />
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              onNavigateFeature('antre');
+            }}
+            className="w-full min-h-[88px] rounded-3xl bg-[#FFFFFF] border border-[#CBD5E1] p-4 flex items-center justify-between gap-3 text-left shadow-sm cursor-pointer hover:bg-[#F8FAFC] active:translate-y-[1px] transition-all"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-16 h-14 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] p-1.5 flex items-center justify-center shrink-0">
+                <img
+                  src="/images/icon-antrean-rs.png"
+                  alt=""
+                  aria-hidden="true"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <div className="min-w-0">
+                <span className={`block ${cardTitleSize} font-extrabold text-[#0F172A] leading-snug break-words`}>
+                  Antrean Online
+                </span>
+                <span className={`block ${subSize} font-semibold text-[#334155] leading-snug`}>
+                  Daftar periksa ke Klinik atau RS (2 langkah)
+                </span>
+              </div>
+            </div>
+            <span className="w-9 h-9 rounded-full bg-[#F1F5F9] border border-[#CBD5E1] text-[#0A56B3] flex items-center justify-center shrink-0">
+              <ChevronRight className="w-5 h-5" aria-hidden="true" />
+            </span>
+          </button>
+        )}
+
+        {/* Cards #3 & #4: Automatically stacks cleanly to 1 column in Jumbo mode so zero text ever clips */}
+        <div className={`grid gap-3 ${isJumbo ? 'grid-cols-1' : 'grid-cols-2'}`}>
+          <button
+            type="button"
+            onClick={() => {
+              onNavigateFeature('obat');
+            }}
+            className="min-h-[120px] rounded-3xl bg-[#EDE9FE] hover:bg-[#E4DDFF] border border-[#C4B5FD] p-3.5 flex flex-col justify-between text-left shadow-sm cursor-pointer"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <span className="w-14 h-14 rounded-2xl bg-white border border-[#C4B5FD] p-1.5 flex items-center justify-center shrink-0 shadow-sm">
+                <img
+                  src="/images/icon-obat-catatan.png"
+                  alt=""
+                  aria-hidden="true"
+                  className="w-full h-full object-contain"
+                />
+              </span>
+              <span className="w-7 h-7 rounded-full bg-white text-[#0F172A] flex items-center justify-center shrink-0">
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div className="mt-2 space-y-0.5">
+              <span className={`block ${tileTitleSize} font-extrabold text-[#0F172A] leading-tight break-words`}>
+                Jadwal Obat &amp; Catatan
+              </span>
+              {pendingMedsCount > 0 ? (
+                <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-[#B91C1C] text-white text-[13px] font-black">
+                  {pendingMedsCount} belum diminum
+                </span>
+              ) : (
+                <span className={`block ${tileSubSize} text-[#334155]`}>Semua obat aman</span>
+              )}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onNavigateFeature('bantuan-sos');
+            }}
+            className="min-h-[120px] rounded-3xl bg-[#DCFCE7] hover:bg-[#D1FAE5] border border-[#86EFAC] p-3.5 flex flex-col justify-between text-left shadow-sm cursor-pointer"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <span className="w-14 h-14 rounded-2xl bg-white border border-[#86EFAC] p-1.5 flex items-center justify-center shrink-0 shadow-sm">
+                <img
+                  src="/images/icon-telepon-keluarga.png"
+                  alt=""
+                  aria-hidden="true"
+                  className="w-full h-full object-contain"
+                />
+              </span>
+              <span className="w-7 h-7 rounded-full bg-white text-[#0F172A] flex items-center justify-center shrink-0">
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div className="mt-2 space-y-0.5">
+              <span className={`block ${tileTitleSize} font-extrabold text-[#0F172A] leading-tight break-words`}>
+                Bantuan &amp; Telepon Keluarga
+              </span>
+              <span className={`block ${tileSubSize} text-[#334155]`}>
+                Keluarga, BPJS 165 &amp; 119
+              </span>
+            </div>
+          </button>
         </div>
-      ) : null}
 
-      <div className="space-y-3" role="group" aria-label="Menu Utama Esensial">
-        <h2 className={`${isEkstra ? 'text-[22px]' : 'text-[19px]'} font-extrabold text-[#0F172A]`}>
-          Pilih Keperluan Anda:
-        </h2>
-
-        <button
-          type="button"
-          onClick={onStartBooking}
-          className="w-full min-h-[96px] rounded-3xl bg-[#03543F] text-white border-2 border-[#023E2E] p-5 flex items-center gap-4 text-left shadow-sm hover:bg-[#024735] active:scale-[0.99] transition-transform cursor-pointer focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[#0A4D8C]"
-        >
-          <div className="p-3.5 rounded-2xl bg-white/15 shrink-0">
-            <CalendarPlus className="w-8 h-8" aria-hidden="true" />
-          </div>
-          <div className="space-y-1">
-            <span className={`block ${titleSize} font-extrabold leading-tight`}>
-              1. Daftar Antrean Berobat
-            </span>
-            <span className={`block ${descSize} text-white/95 font-medium leading-snug`}>
-              Ambil nomor ke Dokter Keluarga atau Rumah Sakit (2 langkah).
-            </span>
-          </div>
-        </button>
-
+        {/* Bottom Plain-Language Guide Strip */}
         <button
           type="button"
           onClick={() => {
-            onNavigateTab('kartu');
+            onNavigateFeature('panduan');
           }}
-          className="w-full min-h-[92px] rounded-3xl bg-white text-[#0F172A] border-2 border-[#0F172A] p-5 flex items-center gap-4 text-left shadow-sm hover:bg-[#F1F5F9] active:scale-[0.99] transition-transform cursor-pointer focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[#0A4D8C]"
+          className="w-full min-h-[72px] rounded-3xl bg-[#FFFFFF] hover:bg-[#F8FAFC] border border-[#CBD5E1] px-4 py-3 flex items-center justify-between gap-3 text-left shadow-sm cursor-pointer"
         >
-          <div className="p-3.5 rounded-2xl bg-[#ECFDF5] text-[#03543F] border-2 border-[#03543F] shrink-0">
-            <CreditCard className="w-8 h-8" aria-hidden="true" />
-          </div>
-          <div className="space-y-1">
-            <span className={`block ${titleSize} font-extrabold leading-tight`}>
-              2. Kartu BPJS Digital
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-10 h-10 rounded-full bg-[#0A56B3] text-white flex items-center justify-center shrink-0">
+              <Info className="w-5 h-5" aria-hidden="true" />
             </span>
-            <span className={`block ${descSize} text-[#334155] font-medium leading-snug`}>
-              Tunjukkan kartu tegak &amp; jelas saat daftar di loket.
-            </span>
+            <div className="min-w-0">
+              <span className={`block ${isJumbo ? 'text-[21px]' : isEkstra ? 'text-[19px]' : 'text-[17px]'} font-extrabold text-[#0F172A]`}>
+                Butuh bantuan?
+              </span>
+              <span className={`block ${subSize} font-medium text-[#334155] leading-snug`}>
+                Ketuk di sini untuk panduan penggunaan
+              </span>
+            </div>
           </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            onNavigateTab('tiket');
-          }}
-          className="w-full min-h-[92px] rounded-3xl bg-white text-[#0F172A] border-2 border-[#0F172A] p-5 flex items-center gap-4 text-left shadow-sm hover:bg-[#F1F5F9] active:scale-[0.99] transition-transform cursor-pointer focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[#0A4D8C]"
-        >
-          <div className="p-3.5 rounded-2xl bg-[#EFF6FF] text-[#0A4D8C] border-2 border-[#0A4D8C] shrink-0">
-            <Ticket className="w-8 h-8" aria-hidden="true" />
-          </div>
-          <div className="space-y-1">
-            <span className={`block ${titleSize} font-extrabold leading-tight`}>
-              3. Tiket &amp; Jadwal Kontrol
-            </span>
-            <span className={`block ${descSize} text-[#334155] font-medium leading-snug`}>
-              {activeTicket
-                ? `Lihat nomor ${activeTicket.nomorAntrean} atau ubah kehadiran.`
-                : 'Cek nomor antrean dan surat rujukan dokter.'}
-            </span>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            onNavigateTab('bantuan');
-          }}
-          className="w-full min-h-[92px] rounded-3xl bg-white text-[#991B1B] border-2 border-[#991B1B] p-5 flex items-center gap-4 text-left shadow-sm hover:bg-[#FEF2F2] active:scale-[0.99] transition-transform cursor-pointer focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[#0A4D8C]"
-        >
-          <div className="p-3.5 rounded-2xl bg-[#FEF2F2] text-[#991B1B] border-2 border-[#991B1B] shrink-0">
-            <PhoneCall className="w-8 h-8" aria-hidden="true" />
-          </div>
-          <div className="space-y-1">
-            <span className={`block ${titleSize} font-extrabold leading-tight`}>
-              4. Bantuan &amp; Darurat (SOS)
-            </span>
-            <span className={`block ${descSize} text-[#334155] font-medium leading-snug`}>
-              Panggil anak/pendamping, BPJS 165, atau ambulans.
-            </span>
-          </div>
+          <ChevronRight className="w-5 h-5 text-[#0A56B3] shrink-0" aria-hidden="true" />
         </button>
       </div>
     </section>
