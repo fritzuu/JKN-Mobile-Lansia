@@ -7,6 +7,14 @@ dist/
 .DS_Store
 *.log
 
+# Flutter / Android artifacts
+mobile/.dart_tool/
+mobile/build/
+mobile/.flutter-plugins-dependencies
+mobile/android/.gradle/
+mobile/android/app/build/
+mobile/android/local.properties
+
 # Raw reference screenshots & local graphify cache
 jkn/
 graphify-out/

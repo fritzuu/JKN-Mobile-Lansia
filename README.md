@@ -1,31 +1,18 @@
-# JKN-Mobile-Lansia
+# Mobile JKN "Mode Lansia" — Monorepo Web & Android Native (Flutter)
 
-Prototipe web mobile interaktif **Mobile JKN "Mode Lansia"** berbasis React + TypeScript + Tailwind CSS v4 untuk proyek akhir Interaksi Manusia & Komputer (IMK). Redesign ini disusun berdasarkan sintesis **18 riset empiris Mobile JKN (2020–2026)** di `ppt/IMK - Progress Update.pdf` serta standar aksesibilitas **W3C WAI-AGE / WCAG 2.2** dan **Nielsen Norman Group (*UX Design for Seniors*)**.
+Proyek ini berisi redesain antarmuka aplikasi **Mobile JKN** berbasis bukti riset IMK (**18 Studi Empiris 2020–2026 & WCAG AAA**) untuk memulihkan kemandirian pasien lanjut usia, dalam dua platform:
 
-## Fitur Utama Mode Lansia
-- **Aksesibilitas Permanen (WCAG AAA):** Palet terang hangat kontras tinggi (`#FAF9F2` / `#FFFFFF` + `#0F172A` / `#03543F`), font *Atkinson Hyperlegible Next*, target sentuh `56–64 px`, tombol ubah ukuran huruf (`Aa Besar / Ekstra`), dan panduan suara (`27` klip MP3 Bahasa Indonesia bebas letupan di akhir kalimat).
-- **Beranda 4 Kartu Esensial:** Menghilangkan *feature bloat* (15+ ikon) menjadi 4 kartu utama (*Daftar Antrean*, *Kartu BPJS Digital*, *Tiket & Jadwal Kontrol*, *Bantuan & Darurat SOS*) + *banner* Tiket Aktif.
-- **Wizard Antrean 2 Langkah + Progressive Date Picker:** Pemilih tanggal berbasis daftar kartu lebar multi-minggu (tanpa kalender 7 kolom sempit), saran otomatis hari berikutnya bila hari ini tutup, dan konfirmasi pemaaf (*forgiving UI*).
-- **Kartu BPJS Digital Portrait & Mode Loket:** Tanpa rotasi paksa *landscape* dan bebas *watermark* yang menutupi teks biodata, dilengkapi fitur salin nomor kartu dan *Mode Loket*.
-- **Autentikasi Ramah Lansia & Bantuan SOS:** Simulasi masuk via Sidik Jari/Wajah, Keypad PIN besar, atau Persetujuan Keluarga (tanpa hambatan gagal SMS OTP), serta tombol panggil pendamping/BPJS 165/IGD 119.
-
-## Dokumen Terkait
-- [PRD Redesign Mobile JKN Lansia](./prd-redesign-mobile-jkn-lansia.md)
-- [Plan Implementasi](./plan-mobile-jkn-lansia.md)
-- [Presentasi Riset IMK](./ppt/IMK%20-%20Progress%20Update.pdf)
-
-## Menjalankan Proyek
-
-```bash
-npm install
-npm run dev
-```
-
-## Verifikasi Kualitas
-
-```bash
-npx tsc --noEmit
-npm run lint
-npm run test
-npm run build
-```
+## Struktur Folder
+- [`docs/`](./docs/) — Dokumen spesifikasi, riset, dan rencana kerja:
+  - [`DESIGN.md`](./docs/DESIGN.md) — Sistem visual *60-30-10* (`#0A56B3` Royal JKN Blue + status semantik + penyesuaian kondisi khusus).
+  - [`prd-redesign-mobile-jkn-lansia.md`](./docs/prd-redesign-mobile-jkn-lansia.md) — Product Requirements Document.
+  - [`plans/plan-website.md`](./docs/plans/plan-website.md) — Rencana & arsitektur versi Web Komparasi.
+  - [`plans/plan-android-flutter.md`](./docs/plans/plan-android-flutter.md) — Rencana & arsitektur aplikasi Android Native Flutter.
+  - [`references/`](./docs/references/) — **31 Paper Referensi Ilmiah** (Mobile JKN, ergonomi lansia, tremor, kepatuhan obat, *voice UI*, & *caregiver proxy*) beserta matriks pemetaan fiturnya.
+  - [`ppt/IMK - Progress Update.pdf`](./docs/ppt/IMK%20-%20Progress%20Update.pdf) — Slide riset & matriks usability IMK.
+- [`web/`](./web/) — Prototipe Web & Studi Komparasi *Side-by-Side* (React 19, TypeScript, Vite 8, Tailwind CSS v4, Vitest).
+  - Jalankan: `cd web && npm install && npm run dev`
+  - Verifikasi: `cd web && npx tsc -b && npm run lint && npm run test && npm run build`
+- [`mobile/`](./mobile/) — Aplikasi **Native Android** ditulis ulang dalam **Dart / Flutter 3.47+**:
+  - Jalankan: `cd mobile && flutter pub get && flutter run`
+  - Verifikasi: `cd mobile && flutter analyze && flutter test && flutter build apk --debug`
