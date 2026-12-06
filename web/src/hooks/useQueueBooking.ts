@@ -6,10 +6,14 @@ import {
 } from '../data/mockPatientData.ts';
 import {
   QueueTicketSchema,
+  type BranchOfficeOption,
+  type DayOption,
   type FacilityOption,
+  type FollowUpSchedule,
   type Patient,
   type QueueStatusStep,
   type QueueTicket,
+  type ReferralRecord,
 } from '../schemas/jknSchemas.ts';
 import { loadActiveTicket, saveActiveTicket } from '../services/storageService.ts';
 
@@ -32,17 +36,14 @@ function createInitialDraft(
   facilities: readonly FacilityOption[],
 ): BookingDraft {
   const defaultFacility = facilities[0];
-  if (!defaultFacility) {
-    throw new Error('Data fasilitas tidak tersedia.');
-  }
-  const dayOptions = buildDayOptions(defaultFacility.hariIniTutup);
+  const dayOptions = buildDayOptions(defaultFacility?.hariIniTutup ?? false);
   const firstAvailableDay = dayOptions.find((d) => d.tersedia) ?? dayOptions[1];
   return {
     pasienId: activeProfile.id,
-    facilityId: defaultFacility.id,
+    facilityId: defaultFacility?.id ?? `fktp-${activeProfile.id}`,
     dayId: firstAvailableDay?.id ?? 'besok',
-    sesiJam: defaultFacility.jamBuka[0] ?? 'Pagi (08:00 - 11:00)',
-    keluhan: SYMPTOM_CHIPS[0] ?? 'Kontrol Rutin & Ambil Obat',
+    sesiJam: defaultFacility?.jamBuka[0] ?? 'Pagi (08:00 - 11:00)',
+    keluhan: SYMPTOM_CHIPS[0] ?? 'Tremor di tangan / kesemutan',
   };
 }
 
@@ -140,9 +141,122 @@ export function useQueueBooking(
     setActiveTicket(null);
   }, []);
 
+  const setTicketFromSync = useCallback((ticket: QueueTicket | null) => {
+    setActiveTicket(ticket);
+  }, []);
+
   const resetDraft = useCallback(() => {
     setDraft(createInitialDraft(activeProfile, facilityOptions));
   }, [activeProfile, facilityOptions]);
+
+  const bookFktpQueue = useCallback(
+    (payload: {
+      targetPatient: Patient;
+      poli: string;
+      day: DayOption;
+      sesiJam: string;
+      tenagaMedis: string;
+      keluhan: string;
+    }): QueueTicket => {
+      const ticket = QueueTicketSchema.parse({
+        kodeBooking: `FKTP-${String(Date.now() % 9000 + 1000)}`,
+        nomorAntrean: 'P-009',
+        pasienId: payload.targetPatient.id,
+        namaPasien: payload.targetPatient.nama,
+        facilityId: `fktp-${payload.targetPatient.id}`,
+        jenis: 'fktp',
+        namaFasilitas: payload.targetPatient.faskesPertama,
+        namaPoli: payload.poli,
+        alamat: `${payload.targetPatient.alamatFaskes} • Telp: ${payload.targetPatient.teleponFaskes}`,
+        hariLabel: payload.day.label.replace(' (Disarankan)', ''),
+        tanggalLengkap: payload.day.tanggalLengkap,
+        sesiJam: payload.sesiJam,
+        perkiraanDipanggil: estimateArrivalTime(payload.sesiJam),
+        sisaAntrean: 2,
+        keluhan: payload.keluhan.trim(),
+        statusTahap: 'terdaftar',
+        dibuatPadaIso: new Date().toISOString(),
+        tenagaMedis: payload.tenagaMedis,
+      });
+      setActiveTicket(ticket);
+      return ticket;
+    },
+    [],
+  );
+
+  const bookFkrtlQueue = useCallback(
+    (payload: {
+      targetPatient: Patient;
+      referral: ReferralRecord;
+      day: DayOption;
+      sesiJam: string;
+      followUp?: FollowUpSchedule | null;
+    }): QueueTicket => {
+      const ticket = QueueTicketSchema.parse({
+        kodeBooking: `FKRTL-${String(Date.now() % 9000 + 1000)}`,
+        nomorAntrean: 'A-014',
+        pasienId: payload.targetPatient.id,
+        namaPasien: payload.targetPatient.nama,
+        facilityId: payload.referral.hospitalId,
+        jenis: 'fkrtl',
+        namaFasilitas: payload.referral.rumahSakitTujuan,
+        namaPoli: `${payload.referral.poliSpesialis} — ${payload.referral.dokterSpesialis}`,
+        alamat: payload.referral.alamatRs,
+        hariLabel: payload.day.label.replace(' (Disarankan)', ''),
+        tanggalLengkap: payload.day.tanggalLengkap,
+        sesiJam: payload.sesiJam,
+        perkiraanDipanggil: estimateArrivalTime(payload.sesiJam),
+        sisaAntrean: 3,
+        keluhan: payload.followUp
+          ? `Kontrol Ulang: ${payload.followUp.catatanDokter}`
+          : `Rujukan Faskes 1 (${payload.referral.keluhanAsal})`,
+        statusTahap: 'terdaftar',
+        dibuatPadaIso: new Date().toISOString(),
+        tenagaMedis: payload.referral.dokterSpesialis,
+        nomorRujukan: payload.referral.nomorRujukan,
+        berlakuSampai: `Berlaku s/d ${payload.referral.tanggalKedaluwarsaLabel} (3 bulan)`,
+        referralId: payload.referral.id,
+        followUpId: payload.followUp?.id,
+      });
+      setActiveTicket(ticket);
+      return ticket;
+    },
+    [],
+  );
+
+  const bookBranchQueue = useCallback(
+    (payload: {
+      targetPatient: Patient;
+      office: BranchOfficeOption;
+      layanan: string;
+      day: DayOption;
+      sesiJam: string;
+    }): QueueTicket => {
+      const ticket = QueueTicketSchema.parse({
+        kodeBooking: `KC-${String(Date.now() % 9000 + 1000)}`,
+        nomorAntrean: 'C-021',
+        pasienId: payload.targetPatient.id,
+        namaPasien: payload.targetPatient.nama,
+        facilityId: payload.office.id,
+        jenis: 'kantorCabang',
+        namaFasilitas: payload.office.nama,
+        namaPoli: payload.layanan,
+        alamat: payload.office.alamat,
+        hariLabel: payload.day.label.replace(' (Disarankan)', ''),
+        tanggalLengkap: payload.day.tanggalLengkap,
+        sesiJam: payload.sesiJam,
+        perkiraanDipanggil: estimateArrivalTime(payload.sesiJam),
+        sisaAntrean: 4,
+        keluhan: payload.layanan,
+        statusTahap: 'terdaftar',
+        dibuatPadaIso: new Date().toISOString(),
+        tenagaMedis: 'Petugas Layanan BPJS',
+      });
+      setActiveTicket(ticket);
+      return ticket;
+    },
+    [],
+  );
 
   return {
     activeTicket,
@@ -157,8 +271,12 @@ export function useQueueBooking(
     selectSession,
     selectSymptom,
     confirmBooking,
+    bookFktpQueue,
+    bookFkrtlQueue,
+    bookBranchQueue,
     advanceTicketStage,
     cancelActiveTicket,
+    setTicketFromSync,
     resetDraft,
   };
 }

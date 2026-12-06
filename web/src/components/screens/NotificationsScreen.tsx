@@ -5,11 +5,12 @@ import {
   ChevronRight,
   Pill,
   Ticket,
-  Volume2,
 } from 'lucide-react';
 import type {
+  FollowUpSchedule,
   MedicationItem,
   QueueTicket,
+  ReferralRecord,
   ScreeningResult,
   VoicePrompt,
 } from '../../schemas/jknSchemas.ts';
@@ -19,41 +20,35 @@ interface NotificationsScreenProps {
   isEkstra: boolean;
   isJumbo?: boolean;
   activeTicket: QueueTicket | null;
+  activeReferral: ReferralRecord | null;
+  activeFollowUp: FollowUpSchedule | null;
   medications: readonly MedicationItem[];
   lastScreening: ScreeningResult | null;
   onOpenTicket: () => void;
+  onBookFkrtl: () => void;
   onOpenMeds: () => void;
   onMarkMedTaken: (id: string) => void;
   onOpenScreening: () => void;
-  onSpeak: (prompt: VoicePrompt) => void;
+  onSpeak?: (prompt: VoicePrompt) => void;
 }
 
 export function NotificationsScreen({
   isEkstra,
   isJumbo = false,
   activeTicket,
+  activeReferral,
+  activeFollowUp,
   medications,
   lastScreening,
   onOpenTicket,
+  onBookFkrtl,
   onOpenMeds,
   onMarkMedTaken,
   onOpenScreening,
-  onSpeak,
 }: NotificationsScreenProps) {
   const pendingMeds = medications.filter((m) => !m.sudahDiminum);
   const titleSize = isJumbo ? 'text-[22px]' : isEkstra ? 'text-[20px]' : 'text-[18px]';
   const bodySize = isJumbo ? 'text-[19px]' : isEkstra ? 'text-[17px]' : 'text-[15px]';
-
-  const handleReadSummary = () => {
-    const ticketNote = activeTicket
-      ? `Anda punya tiket aktif nomor ${activeTicket.nomorAntrean} di ${activeTicket.namaFasilitas}, perkiraan pukul ${activeTicket.perkiraanDipanggil}. `
-      : '';
-    const medsNote =
-      pendingMeds.length > 0
-        ? `Ada ${String(pendingMeds.length)} obat yang belum diminum hari ini, yaitu ${pendingMeds.map((m) => m.namaObat).join(', ')}.`
-        : 'Semua obat rutin hari ini sudah diminum.';
-    onSpeak({ text: `${ticketNote}${medsNote}` });
-  };
 
   return (
     <section aria-label="Notifikasi Penting JKN" className="space-y-4">
@@ -73,18 +68,40 @@ export function NotificationsScreen({
             </p>
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={handleReadSummary}
-          className={`w-full min-h-[52px] rounded-2xl border-2 border-[#0A56B3] bg-[#EFF6FF] text-[#0A56B3] font-extrabold px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer ${
-            isJumbo ? 'text-[18px]' : 'text-[16px]'
-          }`}
-        >
-          <Volume2 className="w-5 h-5 shrink-0" aria-hidden="true" />
-          <span>Bacakan Pengingat Hari Ini</span>
-        </button>
       </div>
+
+      {/* Follow-Up or Referral Alert */}
+      {activeFollowUp ? (
+        <div className="rounded-3xl bg-[#ECFDF5] border-2 border-[#03543F] p-4 space-y-3">
+          <span className="inline-block text-[14px] font-black uppercase text-[#03543F]">
+            JADWAL KONTROL ULANG OTOMATIS
+          </span>
+          <p className={`${titleSize} font-extrabold text-[#0F172A]`}>
+            {activeFollowUp.rumahSakitTujuan} ({activeFollowUp.poliSpesialis})
+          </p>
+          <p className={`${bodySize} font-bold text-[#03543F]`}>
+            Jadwal: {activeFollowUp.tanggalKontrolLabel} • {activeFollowUp.jamKontrol}
+          </p>
+          <AccessibleButton variant="emerald" size="lg" isEkstra={isEkstra} onClick={onBookFkrtl}>
+            Daftar Kontrol Ulang
+          </AccessibleButton>
+        </div>
+      ) : activeReferral && !activeTicket ? (
+        <div className="rounded-3xl bg-[#EFF6FF] border-2 border-[#0A56B3] p-4 space-y-3">
+          <span className="inline-block text-[14px] font-black uppercase text-[#0A56B3]">
+            RUJUKAN AKTIF FASKES 1 (3 BULAN)
+          </span>
+          <p className={`${titleSize} font-extrabold text-[#0F172A]`}>
+            {activeReferral.rumahSakitTujuan}
+          </p>
+          <p className={`${bodySize} text-[#334155]`}>
+            {activeReferral.poliSpesialis} • Berlaku s/d {activeReferral.tanggalKedaluwarsaLabel}
+          </p>
+          <AccessibleButton variant="primary" size="lg" isEkstra={isEkstra} onClick={onBookFkrtl}>
+            Ambil Antrean RS Rujukan
+          </AccessibleButton>
+        </div>
+      ) : null}
 
       {/* Active Ticket Alert */}
       {activeTicket ? (

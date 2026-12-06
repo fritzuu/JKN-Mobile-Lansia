@@ -80,6 +80,8 @@ export function OriginalJknViewer({ onSyncWithProto }: OriginalJknViewerProps) {
             <img
               src={currentScreen.image}
               alt={currentScreen.title}
+              loading="lazy"
+              decoding="async"
               className={`w-full h-full object-contain transition-transform duration-200 ${
                 isZoomed ? 'scale-125 cursor-zoom-out' : 'cursor-zoom-in'
               }`}

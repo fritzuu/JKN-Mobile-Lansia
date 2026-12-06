@@ -1,8 +1,9 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { ArrowLeft, Bell, Home, LayoutGrid, User } from 'lucide-react';
+import { ArrowLeft, Bell, Home, LayoutGrid, Square, User, Volume2 } from 'lucide-react';
 import type {
   AccessibilityPreset,
   ElderPrefs,
+  HapticStrength,
   TabRoute,
   TextScale,
 } from '../../schemas/jknSchemas.ts';
@@ -15,10 +16,12 @@ interface PhoneShellProps {
   notificationCount: number;
   isAuthenticated: boolean;
   showComfortDrawer: boolean;
+  isSpeaking?: boolean;
   scrollResetKey: string;
   onNavigateTab: (tab: TabRoute) => void;
   onBackFromSubScreen?: () => void;
   onGoHome: () => void;
+  onToggleVoiceGuide?: () => void;
   onSetTextScale: (scale: TextScale) => void;
   onApplyPreset: (preset: AccessibilityPreset) => void;
   onToggleWarmAntiGlare: () => void;
@@ -27,7 +30,9 @@ interface PhoneShellProps {
   onToggleReduceMotion: () => void;
   onToggleVoice: () => void;
   onToggleTactile: () => void;
+  onSetHapticStrength?: (strength: HapticStrength) => void;
   onSpeakSettingsGuide: () => void;
+  onTestQueueCall?: () => void;
   onCloseComfortDrawer: () => void;
   children: ReactNode;
 }
@@ -46,10 +51,12 @@ export function PhoneShell({
   notificationCount,
   isAuthenticated,
   showComfortDrawer,
+  isSpeaking = false,
   scrollResetKey,
   onNavigateTab,
   onBackFromSubScreen,
   onGoHome,
+  onToggleVoiceGuide,
   onSetTextScale,
   onApplyPreset,
   onToggleWarmAntiGlare,
@@ -58,7 +65,9 @@ export function PhoneShell({
   onToggleReduceMotion,
   onToggleVoice,
   onToggleTactile,
+  onSetHapticStrength,
   onSpeakSettingsGuide,
+  onTestQueueCall,
   onCloseComfortDrawer,
   children,
 }: PhoneShellProps) {
@@ -88,37 +97,62 @@ export function PhoneShell({
       data-reduce-motion={String(prefs.reduceMotion)}
       className="w-full max-w-[430px] h-dvh lg:h-[844px] lg:max-h-[92vh] bg-[#F2F6FC] text-[#0F172A] lg:rounded-[38px] lg:border-[6px] lg:border-[#1E293B] lg:shadow-2xl flex flex-col overflow-hidden relative"
     >
-      {/* Clean Mobile JKN Sub-screen Header (< Title | Home) */}
+      {/* Clean Mobile JKN Sub-screen Header (< Title | Dengarkan + Home) */}
       {showTopNavHeader ? (
-        <header className="bg-[#FFFFFF] border-b border-[#CBD5E1] px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onBackFromSubScreen ?? onGoHome}
-            aria-label="Kembali"
-            className="min-h-[48px] min-w-[48px] rounded-2xl bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-4 focus-visible:outline-[#0A56B3]"
-          >
-            <ArrowLeft className="w-6 h-6" aria-hidden="true" />
-          </button>
+        <header className="bg-[#FFFFFF] border-b border-[#CBD5E1] px-3 py-2 flex flex-col gap-1.5 shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={onBackFromSubScreen ?? onGoHome}
+              aria-label="Kembali"
+              className="min-h-[46px] min-w-[46px] px-3 rounded-2xl bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] font-extrabold text-[14px] flex items-center justify-center gap-1.5 shrink-0 cursor-pointer focus-visible:outline-4 focus-visible:outline-[#0A56B3]"
+            >
+              <ArrowLeft className="w-5 h-5" aria-hidden="true" />
+              <span>Kembali</span>
+            </button>
 
-          <h1
-            className={`${isJumbo ? 'text-[20px]' : 'text-[19px]'} font-extrabold text-[#0F172A] text-center leading-tight break-words px-1`}
-          >
-            {pageTitle ??
-              (activeTab === 'menu'
-                ? 'Menu Lainnya'
-                : activeTab === 'notifikasi'
-                  ? 'Notifikasi'
-                  : 'Profil Peserta')}
-          </h1>
+            <button
+              type="button"
+              onClick={onGoHome}
+              aria-label="Ke Beranda"
+              className="min-h-[46px] min-w-[46px] px-3 rounded-2xl bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#0A56B3] font-extrabold text-[14px] flex items-center justify-center gap-1.5 shrink-0 cursor-pointer focus-visible:outline-4 focus-visible:outline-[#0A56B3]"
+            >
+              <Home className="w-5 h-5" aria-hidden="true" />
+              <span>Beranda</span>
+            </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={onGoHome}
-            aria-label="Ke Beranda"
-            className="min-h-[48px] min-w-[48px] rounded-2xl bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#0A56B3] flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-4 focus-visible:outline-[#0A56B3]"
-          >
-            <Home className="w-6 h-6" aria-hidden="true" />
-          </button>
+          <div className="flex items-center justify-between gap-2">
+            <h1
+              className={`${isJumbo ? 'text-[20px]' : 'text-[18px]'} font-extrabold text-[#0F172A] leading-tight break-words min-w-0`}
+            >
+              {pageTitle ??
+                (activeTab === 'menu'
+                  ? 'Menu Lainnya'
+                  : activeTab === 'notifikasi'
+                    ? 'Notifikasi'
+                    : 'Profil Peserta')}
+            </h1>
+
+            {onToggleVoiceGuide ? (
+              <button
+                type="button"
+                onClick={onToggleVoiceGuide}
+                className={`min-h-[42px] px-3 py-1.5 rounded-full border font-extrabold text-[14px] inline-flex items-center gap-1.5 shrink-0 cursor-pointer focus-visible:outline-4 focus-visible:outline-[#0A56B3] ${
+                  isSpeaking
+                    ? 'bg-[#FEF3C7] border-[#B45309] text-[#92400E]'
+                    : 'bg-[#EFF6FF] border-[#0A56B3] text-[#0A56B3] hover:bg-[#DBEAFE]'
+                }`}
+              >
+                {isSpeaking ? (
+                  <Square className="w-4 h-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>{isSpeaking ? 'Hentikan' : 'Dengarkan'}</span>
+              </button>
+            ) : null}
+          </div>
         </header>
       ) : null}
 
@@ -145,7 +179,9 @@ export function PhoneShell({
         onToggleReduceMotion={onToggleReduceMotion}
         onToggleVoice={onToggleVoice}
         onToggleTactile={onToggleTactile}
+        onSetHapticStrength={onSetHapticStrength}
         onSpeakGuide={onSpeakSettingsGuide}
+        onTestQueueCall={onTestQueueCall}
       />
 
       {/* Clean Adaptive Bottom Navigation (2x2 in Jumbo so zero text ever clips) */}

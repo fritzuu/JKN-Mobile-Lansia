@@ -10,12 +10,13 @@ import {
   UserCheck,
   Volume2,
 } from 'lucide-react';
-import { COVERED_MEDICINES } from '../../data/mockPatientData.ts';
+import { COVERED_MEDICINES, remainingReferralDays } from '../../data/mockPatientData.ts';
 import type {
-  FacilityOption,
+  FollowUpSchedule,
   MedicationItem,
-  QueueStatusStep,
+  QueueFlowType,
   QueueTicket,
+  ReferralRecord,
   VisitHistoryItem,
   VoicePrompt,
 } from '../../schemas/jknSchemas.ts';
@@ -33,11 +34,11 @@ interface TicketScreenProps {
   activeSubTab: TicketSubTab;
   onChangeSubTab: (sub: TicketSubTab) => void;
   activeTicket: QueueTicket | null;
-  facilityOptions: readonly FacilityOption[];
+  activeReferral: ReferralRecord | null;
+  activeFollowUp: FollowUpSchedule | null;
   medications: readonly MedicationItem[];
   visitHistory: readonly VisitHistoryItem[];
-  onStartBooking: () => void;
-  onAdvanceStage: (nextStage: QueueStatusStep) => void;
+  onStartBooking: (flow?: QueueFlowType | null) => void;
   onCancelTicket: () => void;
   onSetMedicationTaken: (id: string, taken: boolean) => void;
   onAddMedication: (payload: {
@@ -47,67 +48,33 @@ interface TicketScreenProps {
   }) => void;
   onRemoveMedication: (id: string) => void;
   onConfirmCue: () => void;
+  onReplayCall?: () => void;
   onSpeak: (prompt: VoicePrompt, isCustomAccount?: boolean) => void;
-}
-
-const TRACKER_STEPS: readonly { id: QueueStatusStep; label: string }[] = [
-  { id: 'terdaftar', label: '1. Terdaftar' },
-  { id: 'menuju', label: '2. Sudah Tiba' },
-  { id: 'dipanggil', label: '3. Dipanggil' },
-];
-
-function stageIndex(stage: QueueStatusStep): number {
-  return TRACKER_STEPS.findIndex((item) => item.id === stage);
 }
 
 export function TicketScreen({
   isEkstra,
   isJumbo = false,
-  isCustomAccount,
   activeSubTab,
   onChangeSubTab,
   activeTicket,
-  facilityOptions,
+  activeReferral,
+  activeFollowUp,
   medications,
   visitHistory,
   onStartBooking,
-  onAdvanceStage,
   onCancelTicket,
   onSetMedicationTaken,
   onAddMedication,
   onRemoveMedication,
   onConfirmCue,
+  onReplayCall,
   onSpeak,
 }: TicketScreenProps) {
   const [cancelDoneNotice, setCancelDoneNotice] = useState(false);
 
-  const referral = facilityOptions.find((item) => item.jenis === 'fkrtl');
   const bodySize = isEkstra ? 'text-[20px]' : 'text-[17px]';
-  const currentStageIdx = activeTicket ? stageIndex(activeTicket.statusTahap) : 0;
-  const nextStage: QueueStatusStep =
-    activeTicket?.statusTahap === 'terdaftar' ? 'menuju' : 'dipanggil';
-  const checkInLabel =
-    activeTicket?.statusTahap === 'terdaftar'
-      ? 'Saya Sudah Tiba di Lokasi (Check-In)'
-      : 'Cek Giliran Masuk Ruang Dokter';
-
-  const handleSpeakTicket = () => {
-    if (!activeTicket) return;
-    const clipId =
-      activeTicket.jenis === 'fktp'
-        ? 'ticket-read-klinik'
-        : activeTicket.sesiJam.startsWith('Siang')
-          ? 'ticket-read-rs-siang'
-          : 'ticket-read-rs';
-
-    onSpeak(
-      {
-        clipId,
-        text: `Tiket antrean Anda aktif atas nama ${activeTicket.namaPasien}. Nomor antrean ${activeTicket.nomorAntrean} di ${activeTicket.namaFasilitas}, ${activeTicket.namaPoli}. Jadwal ${activeTicket.tanggalLengkap}, perkiraan dipanggil pukul ${activeTicket.perkiraanDipanggil}.`,
-      },
-      isCustomAccount,
-    );
-  };
+  const isCalled = activeTicket?.statusTahap === 'dipanggil';
 
   return (
     <section aria-label="Tiket, Obat, dan Riwayat Layanan" className="space-y-4">
@@ -213,7 +180,8 @@ export function TicketScreen({
               Anda Belum Mengambil Nomor Antrean
             </h1>
             <p className={`${bodySize} text-[#334155] leading-relaxed`}>
-              Tekan tombol biru di bawah untuk mendaftar antrean dalam 2 langkah mudah.
+              Tekan tombol biru di bawah untuk mendaftar antrean Klinik Saya, Rumah Sakit Rujukan,
+              atau Kantor BPJS.
             </p>
             <AccessibleButton
               variant="primary"
@@ -222,49 +190,110 @@ export function TicketScreen({
               icon={<CalendarPlus className="w-7 h-7" />}
               onClick={() => {
                 setCancelDoneNotice(false);
-                onStartBooking();
+                onStartBooking(null);
               }}
             >
               Ambil Antrean Sekarang
             </AccessibleButton>
           </div>
 
-          {referral ? (
-            <div className="rounded-3xl bg-[#FFFFFF] border-2 border-[#0A56B3] p-5 space-y-3">
-              <StatusBadge tone="aktif" label="SURAT RUJUKAN AKTIF" isEkstra={isEkstra} />
+          {activeFollowUp ? (
+            <div className="rounded-3xl bg-[#ECFDF5] border-2 border-[#03543F] p-5 space-y-3">
+              <StatusBadge tone="aktif" label="JADWAL KONTROL ULANG TERSEDIA" isEkstra={isEkstra} />
               <h2 className={`${isEkstra ? 'text-[22px]' : 'text-[19px]'} font-extrabold text-[#0F172A]`}>
-                {referral.namaFasilitas}
+                {activeFollowUp.rumahSakitTujuan}
               </h2>
-              <p className={`${bodySize} font-bold text-[#0A56B3]`}>{referral.namaPoli}</p>
-              <p className="text-[16px] font-semibold text-[#334155]">
-                Nomor Rujukan Lengkap:{' '}
-                <span className="font-mono font-bold text-[#0F172A]">{referral.nomorRujukan}</span>
+              <p className={`${bodySize} font-bold text-[#0A56B3]`}>
+                {activeFollowUp.poliSpesialis} • {activeFollowUp.dokterSpesialis}
               </p>
               <p className="text-[16px] font-bold text-[#03543F]">
-                Berlaku sampai: {referral.berlakuSampai}
+                Jadwal Kontrol: {activeFollowUp.tanggalKontrolLabel} ({activeFollowUp.jamKontrol})
               </p>
-              <p className="rounded-xl bg-[#ECFDF5] border border-[#10B981] px-3 py-2 text-[15px] font-bold text-[#03543F]">
-                Masih berlaku lebih dari 3 minggu — aman untuk kontrol rutin.
-              </p>
+              <p className="text-[15px] text-[#334155]">{activeFollowUp.catatanDokter}</p>
+              <AccessibleButton
+                variant="emerald"
+                size="lg"
+                isEkstra={isEkstra}
+                onClick={() => {
+                  onStartBooking('fkrtl');
+                }}
+              >
+                Daftar Kontrol Ulang Sekarang
+              </AccessibleButton>
             </div>
           ) : null}
+
+          {activeReferral ? (
+            <div className="rounded-3xl bg-[#FFFFFF] border-2 border-[#0A56B3] p-5 space-y-3">
+              <StatusBadge
+                tone="aktif"
+                label="SURAT RUJUKAN AKTIF • BERLAKU 3 BULAN"
+                isEkstra={isEkstra}
+              />
+              <h2 className={`${isEkstra ? 'text-[22px]' : 'text-[19px]'} font-extrabold text-[#0F172A]`}>
+                {activeReferral.rumahSakitTujuan}
+              </h2>
+              <p className={`${bodySize} font-bold text-[#0A56B3]`}>
+                {activeReferral.poliSpesialis} • {activeReferral.dokterSpesialis}
+              </p>
+              <p className="text-[16px] font-semibold text-[#334155]">
+                Nomor Rujukan:{' '}
+                <span className="font-mono font-bold text-[#0F172A]">
+                  {activeReferral.nomorRujukan}
+                </span>
+              </p>
+              <p className="text-[16px] font-bold text-[#03543F]">
+                Berlaku 3 bulan s/d {activeReferral.tanggalKedaluwarsaLabel} (Sisa{' '}
+                {String(remainingReferralDays(activeReferral))} hari)
+              </p>
+              <AccessibleButton
+                variant="primary"
+                size="lg"
+                isEkstra={isEkstra}
+                onClick={() => {
+                  onStartBooking('fkrtl');
+                }}
+              >
+                Ambil Antrean Rumah Sakit
+              </AccessibleButton>
+            </div>
+          ) : (
+            <div className="rounded-3xl bg-[#FFFFFF] border-2 border-[#CBD5E1] p-4 space-y-2">
+              <StatusBadge tone="peringatan" label="BELUM ADA SURAT RUJUKAN AKTIF" isEkstra={isEkstra} />
+              <p className="text-[15px] text-[#334155]">
+                Rujukan ke Rumah Sakit diterbitkan setelah pemeriksaan dokter di Klinik Anda.
+              </p>
+            </div>
+          )}
         </div>
       ) : (
         <div className="space-y-5">
           {activeTicket.statusTahap === 'dipanggil' ? (
             <div
               role="status"
-              className="rounded-3xl bg-[#03543F] text-[#FFFFFF] border-2 border-[#023E2E] p-5 flex items-start gap-3 shadow-md"
+              className="rounded-3xl bg-[#03543F] text-[#FFFFFF] border-2 border-[#023E2E] p-5 space-y-3 shadow-md"
             >
-              <BellRing className="w-8 h-8 shrink-0 mt-0.5" aria-hidden="true" />
-              <div className="space-y-1">
-                <p className={`${isEkstra ? 'text-[23px]' : 'text-[20px]'} font-extrabold`}>
-                  GILIRAN ANDA SEKARANG!
-                </p>
-                <p className="text-[16px] text-[#FFFFFF]/95 font-medium">
-                  Silakan menuju ruang periksa {activeTicket.namaPoli}.
-                </p>
+              <div className="flex items-start gap-3">
+                <BellRing className="w-8 h-8 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="space-y-1">
+                  <p className={`${isEkstra ? 'text-[23px]' : 'text-[20px]'} font-extrabold`}>
+                    GILIRAN ANDA SEKARANG!
+                  </p>
+                  <p className="text-[16px] text-[#FFFFFF]/95 font-medium">
+                    Silakan menuju ruang periksa {activeTicket.namaPoli}.
+                  </p>
+                </div>
               </div>
+              {onReplayCall ? (
+                <button
+                  type="button"
+                  onClick={onReplayCall}
+                  className="w-full min-h-[44px] px-4 py-2 rounded-2xl bg-white text-[#03543F] font-extrabold text-[15px] inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Volume2 className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <span>Ulangi Panggilan</span>
+                </button>
+              ) : null}
             </div>
           ) : null}
 
@@ -284,16 +313,6 @@ export function TicketScreen({
                 Kode Booking: <span className="font-mono">{activeTicket.kodeBooking}</span>
               </p>
             </div>
-
-            <AccessibleButton
-              variant="secondary"
-              size="lg"
-              isEkstra={isEkstra}
-              icon={<Volume2 className="w-6 h-6 text-[#0A56B3]" />}
-              onClick={handleSpeakTicket}
-            >
-              Bacakan Tiket dengan Suara
-            </AccessibleButton>
 
             <div className="space-y-2 pt-1">
               <h1 className={`${isEkstra ? 'text-[23px]' : 'text-[20px]'} font-extrabold text-[#0F172A]`}>
@@ -325,15 +344,26 @@ export function TicketScreen({
               <h2 className={`${isEkstra ? 'text-[21px]' : 'text-[18px]'} font-extrabold`}>
                 Status Giliran
               </h2>
-              <span className="px-3 py-1 rounded-xl bg-[#EFF6FF] border border-[#93C5FD] text-[#0A56B3] font-extrabold text-[15px]">
-                Sisa {activeTicket.sisaAntrean} pasien
+              <span
+                className={`px-3 py-1 rounded-xl border font-extrabold text-[15px] ${
+                  isCalled
+                    ? 'bg-[#ECFDF5] border-[#10B981] text-[#03543F]'
+                    : 'bg-[#EFF6FF] border-[#93C5FD] text-[#0A56B3]'
+                }`}
+              >
+                {isCalled ? 'Giliran Anda Dipanggil' : `Sisa ${String(activeTicket.sisaAntrean)} pasien`}
               </span>
             </div>
 
-            <ol className={`grid gap-2 ${isJumbo ? 'grid-cols-1' : 'grid-cols-3'}`}>
-              {TRACKER_STEPS.map((step, index) => {
-                const passed = index <= currentStageIdx;
-                const current = index === currentStageIdx;
+            <ol className={`grid gap-2 ${isJumbo ? 'grid-cols-1' : 'grid-cols-2'}`}>
+              {(
+                [
+                  { id: 'terdaftar', label: '1. Tiket Terdaftar' },
+                  { id: 'dipanggil', label: '2. Dipanggil Petugas' },
+                ] as const
+              ).map((step, index) => {
+                const passed = index === 0 || isCalled;
+                const current = (index === 0 && !isCalled) || (index === 1 && isCalled);
                 return (
                   <li
                     key={step.id}
@@ -356,18 +386,11 @@ export function TicketScreen({
               })}
             </ol>
 
-            {activeTicket.statusTahap !== 'dipanggil' ? (
-              <AccessibleButton
-                variant="secondary"
-                size="lg"
-                isEkstra={isEkstra}
-                onClick={() => {
-                  onAdvanceStage(nextStage);
-                }}
-              >
-                {checkInLabel}
-              </AccessibleButton>
-            ) : null}
+            <p className="text-[15px] text-[#334155] leading-snug">
+              {isCalled
+                ? `Nomor antrean Anda sedang dipanggil oleh petugas ${activeTicket.namaFasilitas}. Silakan menuju ruang periksa ${activeTicket.namaPoli}.`
+                : `Anda tidak perlu menekan tombol apa pun di HP. Status akan otomatis berubah hijau saat petugas ${activeTicket.namaFasilitas} memanggil nomor Anda.`}
+            </p>
           </div>
 
           <div className="rounded-3xl bg-[#ECFDF5] border-2 border-[#03543F] p-5 space-y-2.5">

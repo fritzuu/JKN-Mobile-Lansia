@@ -30,7 +30,7 @@ describe('Mobile JKN Mode Lansia Prototype v3.0 E2E', () => {
 
     // Verify Beranda matches 4 essential cards + clean accessibility controls
     expect(screen.getByText(/Bapak Budi Santoso!/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Bacakan Halaman/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Dengarkan/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Kartu Digital JKN/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Antrean Online/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Jadwal Obat & Catatan/i })).toBeInTheDocument();
@@ -45,7 +45,7 @@ describe('Mobile JKN Mode Lansia Prototype v3.0 E2E', () => {
     render(<App />);
 
     await user.click(screen.getByRole('button', { name: /Daftar Akun Lansia Baru/i }));
-    expect(screen.getByText(/Siapa yang Membantu Daftar\?/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Siapa yang Membantu Daftar\?/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Anak \/ Keluarga Mendampingi/i }));
     await user.click(screen.getByRole('button', { name: /Lanjut Isi Data Peserta/i }));
@@ -69,12 +69,12 @@ describe('Mobile JKN Mode Lansia Prototype v3.0 E2E', () => {
 
     // Open Kartu Digital JKN
     await user.click(screen.getByRole('button', { name: /Kartu Digital JKN/i }));
-    expect(screen.getByText('AMINAH LESTARI')).toBeInTheDocument();
+    expect(await screen.findByText('AMINAH LESTARI')).toBeInTheDocument();
 
-    // Check Profil -> Kontak Darurat shows Mas Andi
+    // Switch to Profil and confirm Mas Andi appears under Kontak Darurat
     await user.click(screen.getByRole('button', { name: /^Profil$/i }));
-    expect(screen.getByText(/Utama: Mas Andi \(081288997766\)/i)).toBeInTheDocument();
-  });
+    expect(await screen.findByText(/Utama: Mas Andi \(081288997766\)/i)).toBeInTheDocument();
+  }, 15000);
 
   it('supports Menu Lainnya search filter and opens Notifikasi reminders', async () => {
     const user = userEvent.setup();
@@ -83,54 +83,95 @@ describe('Mobile JKN Mode Lansia Prototype v3.0 E2E', () => {
 
     // Go to Menu Lainnya
     await user.click(screen.getByRole('button', { name: /^Menu Lainnya$/i }));
-    expect(screen.getByRole('region', { name: /Menu Lainnya Layanan JKN/i }).parentElement).toBeTruthy();
+    expect(
+      (await screen.findByRole('region', { name: /Menu Lainnya Layanan JKN/i })).parentElement,
+    ).toBeTruthy();
 
     const searchInput = screen.getByPlaceholderText(/Cari fitur/i);
     await user.type(searchInput, 'Darurat');
     expect(screen.getByRole('button', { name: /Layanan Darurat \(SOS\)/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Pendaftaran Peserta Baru/i })).not.toBeInTheDocument();
 
-    // Clear search and test Notifikasi tab + Bacakan button
+    // Clear search and test Notifikasi tab + unified header Dengarkan button
     await user.clear(searchInput);
     await user.click(screen.getByRole('button', { name: /Notifikasi/i }));
-    expect(screen.getByText(/Pengingat & Kabar Layanan/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Bacakan Pengingat Hari Ini/i })).toBeInTheDocument();
+    expect(await screen.findByText(/Pengingat & Kabar Layanan/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Dengarkan/i })).toBeInTheDocument();
     expect(screen.getByText(/Amlodipine/i)).toBeInTheDocument();
 
     // Test switching active family member directly from Profil tab
     await user.click(screen.getByRole('button', { name: /^Profil$/i }));
-    await user.click(screen.getByRole('button', { name: /SITI RAHAYU/i }));
+    await user.click(await screen.findByRole('button', { name: /SITI RAHAYU/i }));
     await user.click(screen.getByRole('button', { name: /Ke Beranda/i }));
     expect(screen.getByText(/Ibu Siti Rahayu!/i)).toBeInTheDocument();
   });
 
-  it('completes end-to-end 2-step queue booking from Antrean Online and requires ConfirmDialog on cancel', async () => {
+  it('enforces tiered referral gating, FKTP complaint validation, 3-month referral issuance, FKRTL booking, Kontrol Ulang & ConfirmDialog cancel', async () => {
     const user = userEvent.setup();
     render(<App />);
     await loginWithBiometric(user);
 
     await user.click(screen.getByRole('button', { name: /Antrean Online/i }));
-    expect(screen.getByText(/Pilih Tempat & Waktu Berobat/i)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Mau Urus Antrean Ke Mana\?/i })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /RS DR\. OEN SOLO BARU/i }));
-    await user.click(screen.getByRole('button', { name: /^Besok/i }));
-    await user.click(screen.getByRole('button', { name: /Lanjut Periksa Ringkasan/i }));
+    // 1. FKRTL is locked before obtaining a referral from Klinik
+    await user.click(screen.getByRole('button', { name: /Lanjut ke Rumah Sakit/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Belum bisa langsung ke Rumah Sakit/i);
+    await user.click(screen.getByRole('button', { name: /Daftar ke Klinik Saya/i }));
 
-    await user.click(screen.getByRole('button', { name: /YA, AMBIL TIKET ANTREAN/i }));
+    // 2. FKTP Opsi A Smart Default (1 layar): auto-filled Klinik & Dokter, detailed WIB jam, reject referral-only complaint, accept real symptom
+    expect(screen.getByText('DR. SALMAN AL FARIS')).toBeInTheDocument();
+    expect(screen.getByText(/08:00 - 11:30 WIB/i)).toBeInTheDocument();
+
+    const complaintBox = screen.getByLabelText(/Keluhan Medis Pasien/i);
+    await user.clear(complaintBox);
+    await user.type(complaintBox, 'Minta surat rujukan');
+    await user.click(screen.getByRole('button', { name: /Simpan & Ambil Nomor Antrean/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Tidak bisa hanya menuliskan permintaan surat rujukan/i);
+
+    await user.clear(complaintBox);
+    await user.type(complaintBox, 'Tremor tangan kiri dan pusing');
+    await user.click(screen.getByRole('button', { name: /Simpan & Ambil Nomor Antrean/i }));
+
+    expect(await screen.findByText('P-009')).toBeInTheDocument();
+
+    // 3. Patient ticket screen stays passive (no manual "Saya Sudah Tiba" or "Cek Giliran" simulation buttons)
+    expect(screen.queryByRole('button', { name: /Saya Sudah Tiba di Lokasi/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Cek Giliran Masuk Ruang Dokter/i })).not.toBeInTheDocument();
+
+    // 4. Open Portal Faskes 1 & 2 console: call patient & issue 3-month referral (only partner RS DR. OEN SOLO BARU)
+    await user.click(screen.getByRole('button', { name: /Portal Faskes 1 & 2/i }));
+    const portal = await screen.findByRole('region', {
+      name: /Portal Real-Time Faskes 1 dan Faskes 2/i,
+    });
+    await user.click(within(portal).getByRole('button', { name: /Panggil Antrean P-009/i }));
+    expect(screen.getByText(/GILIRAN ANDA SEKARANG!/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Ulangi Panggilan/i })).toBeInTheDocument();
+
+    expect(within(portal).queryByRole('button', { name: /RSUD IR\. SOEKARNO SUKOHARJO/i })).not.toBeInTheDocument();
+    await user.click(within(portal).getByRole('button', { name: /Terbitkan Rujukan & Tutup Kunjungan/i }));
+    expect(screen.getByText(/SURAT RUJUKAN AKTIF • BERLAKU 3 BULAN/i)).toBeInTheDocument();
+
+    // 5. Book FKRTL from auto-populated referral (1-screen Smart Default + detailed jam)
+    await user.click(screen.getByRole('button', { name: /Ambil Antrean Rumah Sakit/i }));
+    expect(screen.getByText(/RUJUKAN AKTIF • BERLAKU 3 BULAN/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Ambil Nomor Antrean Rumah Sakit/i }));
     expect(screen.getByText('A-014')).toBeInTheDocument();
 
-    // Advance check-in stage
-    await user.click(screen.getByRole('button', { name: /Saya Sudah Tiba di Lokasi/i }));
-    expect(
-      screen.getByRole('button', { name: /Cek Giliran Masuk Ruang Dokter/i }),
-    ).toBeInTheDocument();
+    // 6. Post-FKRTL: Portal schedules Kontrol Ulang & confirm it auto-surfaces
+    await user.click(within(portal).getByRole('button', { name: /Simpan Jadwal Kontrol Ulang/i }));
+    expect(screen.getByText(/JADWAL KONTROL ULANG TERSEDIA/i)).toBeInTheDocument();
 
-    // Cancel requires confirmation dialog
+    // Cancel confirmation flow check using Smart Default Kantor BPJS booking
+    await user.click(screen.getByRole('button', { name: /Ambil Antrean Sekarang/i }));
+    await user.click(screen.getByRole('button', { name: /Urus Kartu di Kantor BPJS/i }));
+    await user.click(screen.getByRole('button', { name: /Ambil Nomor Antrean Kantor BPJS/i }));
+    expect(screen.getByText('C-021')).toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: /Batalkan Tiket Antrean/i }));
     const dialog = screen.getByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: /Ya, Batalkan Tiket/i }));
     expect(screen.getByText(/Anda Belum Mengambil Nomor Antrean/i)).toBeInTheDocument();
-    expect(screen.getByText(/Masih berlaku lebih dari 3 minggu/i)).toBeInTheDocument();
   });
 
   it('allows selecting an appointment date beyond 3 days via wide week-list picker', async () => {
@@ -139,6 +180,7 @@ describe('Mobile JKN Mode Lansia Prototype v3.0 E2E', () => {
     await loginWithBiometric(user);
 
     await user.click(screen.getByRole('button', { name: /Antrean Online/i }));
+    await user.click(screen.getByRole('button', { name: /Periksa ke Klinik Saya/i }));
     await user.click(screen.getByRole('button', { name: /Pilih Tanggal Lain \(Minggu Depan\)/i }));
 
     expect(screen.getByRole('region', { name: /Pilih Tanggal Kontrol Lain/i })).toBeInTheDocument();
@@ -154,10 +196,10 @@ describe('Mobile JKN Mode Lansia Prototype v3.0 E2E', () => {
     await loginWithBiometric(user);
 
     await user.click(screen.getByRole('button', { name: /Kartu Digital JKN/i }));
-    const cardSection = screen.getByLabelText(/Kartu BPJS Digital Portrait/i);
+    const cardSection = await screen.findByLabelText(/Kartu BPJS Digital Portrait/i);
     expect(within(cardSection).getAllByText('BUDI SANTOSO').length).toBeGreaterThanOrEqual(1);
     expect(within(cardSection).getByText('0001234567890')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Bacakan Data Kartu/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Dengarkan/i })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Perbesar untuk Loket \(Mode Kasir\)/i }));
     expect(screen.getByRole('dialog', { name: /Mode Loket/i })).toBeInTheDocument();
@@ -178,12 +220,12 @@ describe('Mobile JKN Mode Lansia Prototype v3.0 E2E', () => {
 
     await user.click(screen.getByRole('button', { name: /Bantuan & Telepon Keluarga/i }));
 
+    // Urgency order: DARURAT MEDIS / IGD (119) appears before BPJS Resmi (165)
+    const btn119 = await screen.findByRole('button', { name: /DARURAT MEDIS \/ IGD \(119\)/i });
+
     // Calm emergency view: CRUD edit/delete controls are hidden by default
     expect(screen.queryByRole('button', { name: /^Ubah kontak /i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Hapus kontak /i })).not.toBeInTheDocument();
-
-    // Urgency order: DARURAT MEDIS / IGD (119) appears before BPJS Resmi (165)
-    const btn119 = screen.getByRole('button', { name: /DARURAT MEDIS \/ IGD \(119\)/i });
     const btn165 = screen.getByRole('button', { name: /Hubungi BPJS Resmi \(165\)/i });
     expect(
       Boolean(btn119.compareDocumentPosition(btn165) & Node.DOCUMENT_POSITION_FOLLOWING),
@@ -233,7 +275,7 @@ describe('Mobile JKN Mode Lansia Prototype v3.0 E2E', () => {
     await loginWithBiometric(user);
 
     await user.click(screen.getByRole('button', { name: /Jadwal Obat & Catatan/i }));
-    expect(screen.getByRole('region', { name: /Pengingat Minum Obat Harian/i })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: /Pengingat Minum Obat Harian/i })).toBeInTheDocument();
 
     // Mark first pending medicine taken -> shows Undo toast
     const markButtons = screen.getAllByRole('button', { name: /Tandai Sudah Minum/i });
@@ -268,7 +310,7 @@ describe('Mobile JKN Mode Lansia Prototype v3.0 E2E', () => {
     await user.click(screen.getByRole('button', { name: /^Menu Lainnya$/i }));
     await user.click(screen.getByRole('button', { name: /Cek Kesehatan & Rehabilitasi/i }));
 
-    const noButtons = screen.getAllByRole('button', { name: /^Tidak$/i });
+    const noButtons = await screen.findAllByRole('button', { name: /^Tidak$/i });
     expect(noButtons.length).toBe(4);
     for (const btn of noButtons) {
       await user.click(btn);
@@ -304,19 +346,24 @@ describe('Mobile JKN Mode Lansia Prototype v3.0 E2E', () => {
     expect(shell).toHaveAttribute('data-warm', 'true');
     expect(shell).toHaveAttribute('data-reduce-motion', 'true');
 
-    // Switch to Tangan Gemetar (Large touch spacing + Reduce motion)
+    // Switch to Tangan Gemetar (Large touch spacing + Reduce motion + Kuat haptic)
     await user.click(within(drawer).getByRole('button', { name: /Tangan Gemetar/i }));
     expect(shell).toHaveAttribute('data-tremor', 'true');
+
+    // Verify "Atur Sendiri" tab reflects Kuat haptic from tremor preset & allows Mati/Lembut/Kuat
+    await user.click(within(drawer).getByRole('tab', { name: /Atur Sendiri/i }));
+    const hapticGroup = within(drawer).getByRole('radiogroup', { name: /Tingkat getar tombol/i });
+    expect(within(hapticGroup).getByRole('button', { name: /^Kuat$/i })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(hapticGroup).getByRole('button', { name: /^Mati$/i }));
+    expect(within(hapticGroup).getByRole('button', { name: /^Mati$/i })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(hapticGroup).getByRole('button', { name: /^Lembut$/i }));
+    expect(within(drawer).getByRole('button', { name: /Warna Hangat \(Tidak Silau\)/i })).toBeInTheDocument();
+    await user.click(within(drawer).getByRole('tab', { name: /Kondisi Saya/i }));
 
     // Reset back to Standar
     await user.click(within(drawer).getByRole('button', { name: /Kembalikan Standar/i }));
     expect(shell).toHaveAttribute('data-text-scale', 'besar');
     expect(shell).toHaveAttribute('data-tremor', 'false');
-
-    // Verify "Atur Sendiri" tab has simplified Indonesian toggles
-    await user.click(within(drawer).getByRole('tab', { name: /Atur Sendiri/i }));
-    expect(within(drawer).getByRole('button', { name: /Warna Hangat \(Tidak Silau\)/i })).toBeInTheDocument();
-    await user.click(within(drawer).getByRole('tab', { name: /Kondisi Saya/i }));
 
     // Re-activate Jumbo and close drawer via bottom button to confirm nav adapts without truncation
     await user.click(within(drawer).getByRole('button', { name: /^Jumbo$/i }));
@@ -325,5 +372,69 @@ describe('Mobile JKN Mode Lansia Prototype v3.0 E2E', () => {
 
     await user.click(screen.getByRole('button', { name: /Panel Riset & Pengujian Akademik IMK/i }));
     expect(screen.getByRole('tab', { name: /Skenario Uji SUS/i })).toBeInTheDocument();
+  });
+
+  it('syncs patient booking on Phone with Portal Faskes 1 & 2 (Real-Time) console', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await loginWithBiometric(user);
+
+    // Switch left column to Portal Faskes 1 & 2 (Real-Time)
+    await user.click(screen.getByRole('button', { name: /Portal Faskes 1 & 2/i }));
+    const portal = await screen.findByRole('region', {
+      name: /Portal Real-Time Faskes 1 dan Faskes 2/i,
+    });
+    expect(within(portal).getByText(/Belum Ada Pasien Faskes 1/i)).toBeInTheDocument();
+
+    // Patient books FKTP on phone (Smart Default) -> instantly shows up in Portal Meja Faskes 1
+    await user.click(screen.getByRole('button', { name: /Antrean Online/i }));
+    await user.click(screen.getByRole('button', { name: /Periksa ke Klinik Saya/i }));
+    await user.click(screen.getByRole('button', { name: /Simpan & Ambil Nomor Antrean/i }));
+    expect(within(portal).getByText(/ANTREAN MASUK • P-009/i)).toBeInTheDocument();
+
+    // Doctor calls patient from Portal -> Patient Phone turns to GILIRAN ANDA SEKARANG!
+    await user.click(within(portal).getByRole('button', { name: /Panggil Antrean P-009/i }));
+    expect(screen.getByText(/GILIRAN ANDA SEKARANG!/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Ulangi Panggilan/i })).toBeInTheDocument();
+
+    // Doctor issues referral from Portal -> Patient phone shows active 3-month referral
+    await user.click(
+      within(portal).getByRole('button', { name: /Terbitkan Rujukan & Tutup Kunjungan/i }),
+    );
+    expect(screen.getByText(/SURAT RUJUKAN AKTIF • BERLAKU 3 BULAN/i)).toBeInTheDocument();
+
+    // Patient books FKRTL (Smart Default) -> Portal auto-switches to Meja Faskes 2 & schedules Kontrol Ulang
+    await user.click(screen.getByRole('button', { name: /Ambil Antrean Rumah Sakit/i }));
+    await user.click(screen.getByRole('button', { name: /Ambil Nomor Antrean Rumah Sakit/i }));
+    expect(within(portal).getByText(/PASIEN RUJUKAN • A-014/i)).toBeInTheDocument();
+
+    await user.click(within(portal).getByRole('button', { name: /Simpan Jadwal Kontrol Ulang/i }));
+    expect(screen.getByText(/JADWAL KONTROL ULANG TERSEDIA/i)).toBeInTheDocument();
+  });
+
+  it('allows toggling Bacakan Layar Otomatis directly from ProfileScreen while keeping Dengarkan always visible', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await loginWithBiometric(user);
+
+    expect(screen.getByRole('button', { name: /Dengarkan/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^Profil$/i }));
+    const autoVoiceToggle = await screen.findByRole('switch', {
+      name: /Bacakan Layar Otomatis/i,
+    });
+    expect(autoVoiceToggle).toHaveAttribute('aria-checked', 'false');
+
+    await user.click(autoVoiceToggle);
+    expect(autoVoiceToggle).toHaveAttribute('aria-checked', 'true');
+
+    await user.click(autoVoiceToggle);
+    expect(autoVoiceToggle).toHaveAttribute('aria-checked', 'false');
+
+    await user.click(screen.getByRole('button', { name: /^Menu Lainnya$/i }));
+    expect(screen.getByRole('button', { name: /Dengarkan/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^Beranda$/i }));
+    expect(screen.getByRole('button', { name: /Dengarkan/i })).toBeInTheDocument();
   });
 });

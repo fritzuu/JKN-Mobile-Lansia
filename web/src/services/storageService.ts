@@ -23,6 +23,7 @@ export const DEFAULT_ELDER_PREFS: ElderPrefs = {
   reduceMotion: false,
   autoVoice: false,
   tactileFeedback: true,
+  hapticStrength: 'lembut',
   isAuthenticated: false,
   lastAuthMode: 'pin',
 };

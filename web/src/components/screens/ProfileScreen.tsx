@@ -7,6 +7,8 @@ import {
   SlidersHorizontal,
   UserPlus,
   Users,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import type { EmergencyContact, Patient } from '../../schemas/jknSchemas.ts';
 import { AccessibleButton } from '../ui/AccessibleButton.tsx';
@@ -24,6 +26,8 @@ interface ProfileScreenProps {
   onOpenComfortDrawer: () => void;
   onOpenRegister: () => void;
   onLogout: () => void;
+  autoVoice?: boolean;
+  onToggleAutoVoice?: () => void;
 }
 
 export function ProfileScreen({
@@ -38,6 +42,8 @@ export function ProfileScreen({
   onOpenComfortDrawer,
   onOpenRegister,
   onLogout,
+  autoVoice = false,
+  onToggleAutoVoice,
 }: ProfileScreenProps) {
   const primaryContact = contacts.find((c) => c.utama) ?? contacts[0] ?? null;
   const titleSize = isJumbo ? 'text-[22px]' : isEkstra ? 'text-[20px]' : 'text-[18px]';
@@ -196,6 +202,45 @@ export function ProfileScreen({
           </div>
           <ChevronRight className="w-5 h-5 text-[#0A56B3] shrink-0" aria-hidden="true" />
         </button>
+
+        {onToggleAutoVoice ? (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoVoice}
+            onClick={onToggleAutoVoice}
+            className="w-full min-h-[72px] rounded-2xl bg-[#FFFFFF] hover:bg-[#F8FAFC] border border-[#CBD5E1] px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-11 h-11 rounded-2xl bg-[#EFF6FF] text-[#0A56B3] flex items-center justify-center shrink-0">
+                {autoVoice ? (
+                  <Volume2 className="w-6 h-6" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="w-6 h-6" aria-hidden="true" />
+                )}
+              </span>
+              <div className="min-w-0">
+                <span className={`block ${titleSize} font-extrabold text-[#0F172A] break-words`}>
+                  Bacakan Layar Otomatis
+                </span>
+                <span className={`block ${bodySize} text-[#334155]`}>
+                  {autoVoice
+                    ? 'Panduan suara otomatis dibacakan tiap buka layar. Tombol Dengarkan tetap tersedia.'
+                    : 'Layar hening saat dibuka. Tekan tombol Dengarkan kapan saja bila butuh suara.'}
+                </span>
+              </div>
+            </div>
+            <span
+              className={`px-3.5 py-2 rounded-xl font-extrabold text-[15px] shrink-0 ${
+                autoVoice
+                  ? 'bg-[#03543F] text-white'
+                  : 'bg-[#E2E8F0] text-[#0F172A]'
+              }`}
+            >
+              {autoVoice ? 'Aktif' : 'Mati'}
+            </span>
+          </button>
+        ) : null}
       </div>
 
       {/* Account Controls */}

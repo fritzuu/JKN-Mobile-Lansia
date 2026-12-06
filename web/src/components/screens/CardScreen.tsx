@@ -7,7 +7,6 @@ import {
   Maximize2,
   Minimize2,
   ShieldCheck,
-  Volume2,
 } from 'lucide-react';
 import { FKTP_CHOICES } from '../../data/mockPatientData.ts';
 import type { Patient, VoicePrompt } from '../../schemas/jknSchemas.ts';
@@ -213,24 +212,6 @@ export function CardScreen({
           }}
         >
           Perbesar untuk Loket (Mode Kasir)
-        </AccessibleButton>
-
-        <AccessibleButton
-          variant="secondary"
-          size="xl"
-          isEkstra={isEkstra}
-          icon={<Volume2 className="w-6 h-6 text-[#0A56B3]" />}
-          onClick={() => {
-            onSpeak(
-              {
-                clipId: isCustomAccount ? undefined : 'tab-kartu',
-                text: `Kartu Indonesia Sehat atas nama ${member.nama}, nomor kartu ${member.nomorKartu}, Klinik Utama ${member.faskesPertama}.`,
-              },
-              isCustomAccount,
-            );
-          }}
-        >
-          Bacakan Data Kartu
         </AccessibleButton>
 
         <AccessibleButton

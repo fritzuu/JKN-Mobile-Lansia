@@ -87,7 +87,7 @@ export function AuthScreen({
         <div
           aria-hidden="true"
           className="hero-wave-surface pointer-events-none absolute inset-0 bg-cover bg-top bg-no-repeat"
-          style={{ backgroundImage: "url('/images/hero-wave-bg.jpg')" }}
+          style={{ backgroundImage: "url('/images/hero-wave-bg.webp')" }}
         />
         <div
           aria-hidden="true"

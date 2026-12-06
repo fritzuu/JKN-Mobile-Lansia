@@ -6,17 +6,19 @@ import {
   PatientSchema,
   VisitHistoryItemSchema,
   type AccountState,
+  type BranchOfficeOption,
   type DayOption,
   type EmergencyContact,
   type FacilityOption,
   type MedicationItem,
   type Patient,
+  type ReferralHospitalOption,
   type VisitHistoryItem,
   type VoiceClipId,
 } from '../schemas/jknSchemas.ts';
 
 export const PATIENT_DATA: Patient = PatientSchema.parse({
-  id: 'pasien-budi-santoso',
+  id: 'pasien-utama',
   nama: 'BUDI SANTOSO',
   sapaan: 'Bapak Budi Santoso',
   nomorKartu: '0001234567890',
@@ -103,13 +105,162 @@ export function buildFacilitiesForPatient(patient: Patient): readonly FacilityOp
       judulSederhana: 'Dokter Keluarga / Klinik Utama',
       subjudulJargonLama: 'Menggantikan: FKTP / Fasilitas Kesehatan Tingkat Pertama',
       namaFasilitas: patient.faskesPertama,
-      namaPoli: 'Dokter Umum — Pemeriksaan & Resep',
+      namaPoli: 'Poli Umum — Pemeriksaan & Resep',
       alamat: `${patient.alamatFaskes} • Telp: ${patient.teleponFaskes}`,
-      hariIniTutup: true,
-      jamBuka: ['Pagi (08:00 - 11:30)', 'Sore (16:00 - 19:00)'],
+      hariIniTutup: false,
+      jamBuka: ['Pagi (08:00 - 11:30)', 'Siang (13:00 - 15:30)'],
     }),
   ];
 }
+
+export const FKTP_POLI_OPTIONS: readonly string[] = [
+  'Poli Umum',
+  'Poli Lansia & Penyakit Kronis (Prolanis)',
+  'Poli Gigi',
+];
+
+export const FKTP_SCHEDULE_OPTIONS: readonly string[] = [
+  'Pagi (08:00 - 11:30 WIB)',
+  'Siang (13:00 - 15:30 WIB)',
+];
+
+export function getFktpDoctorsFor(faskesName: string, poli: string): readonly string[] {
+  const normalized = faskesName.toUpperCase();
+  if (poli === 'Poli Gigi') {
+    return normalized.includes('PUSKESMAS BAKI')
+      ? ['drg. Kartika Sari', 'drg. Bima Pratama']
+      : ['drg. Nindita Putri', 'drg. Hendra Wijaya'];
+  }
+  if (normalized.includes('PUSKESMAS BAKI')) {
+    return ['dr. Wahyu Nugroho', 'dr. Dewi Anggraini'];
+  }
+  if (normalized.includes('SENTOSA')) {
+    return ['dr. Bambang Sutrisno', 'dr. Anisa Rahma'];
+  }
+  return ['dr. Salman Al Faris', 'dr. Ratna Dewi'];
+}
+
+const RS_OEN_SOLO_BARU: ReferralHospitalOption = {
+  id: 'rs-oen-solo-baru',
+  nama: 'RS DR. OEN SOLO BARU',
+  alamat: 'Jl. Kompleks Perumahan Solo Baru, Grogol, Sukoharjo',
+  spesialis: [
+    {
+      id: 'sp-oen-saraf',
+      poli: 'Poli Saraf',
+      dokter: 'dr. Hendro Wijaya, Sp.N',
+      jamPraktik: ['Pagi (08:00 - 11:00 WIB)', 'Siang (13:00 - 15:00 WIB)'],
+    },
+    {
+      id: 'sp-oen-dalam',
+      poli: 'Poli Penyakit Dalam',
+      dokter: 'dr. Arif Wibowo, Sp.PD',
+      jamPraktik: ['Pagi (08:30 - 11:30 WIB)', 'Siang (13:30 - 15:30 WIB)'],
+    },
+    {
+      id: 'sp-oen-jantung',
+      poli: 'Poli Jantung',
+      dokter: 'dr. Maya Kusuma, Sp.JP',
+      jamPraktik: ['Pagi (09:00 - 12:00 WIB)', 'Siang (14:00 - 16:00 WIB)'],
+    },
+  ],
+};
+
+const RSU_INDRIATI: ReferralHospitalOption = {
+  id: 'rs-indriati',
+  nama: 'RSU INDRIATI SOLO BARU',
+  alamat: 'Jl. Palem Raya, Langenharjo, Grogol, Sukoharjo',
+  spesialis: [
+    {
+      id: 'sp-ind-saraf',
+      poli: 'Poli Saraf',
+      dokter: 'dr. Bagus Santoso, Sp.N',
+      jamPraktik: ['Pagi (08:00 - 11:00 WIB)', 'Siang (13:00 - 15:00 WIB)'],
+    },
+    {
+      id: 'sp-ind-orthopedi',
+      poli: 'Poli Bedah Tulang / Ortopedi',
+      dokter: 'dr. Adi Nugraha, Sp.OT',
+      jamPraktik: ['Pagi (09:00 - 12:00 WIB)', 'Siang (13:30 - 15:30 WIB)'],
+    },
+  ],
+};
+
+const RSUD_SUKOHARJO: ReferralHospitalOption = {
+  id: 'rsud-sukoharjo',
+  nama: 'RSUD IR. SOEKARNO SUKOHARJO',
+  alamat: 'Jl. Dr. Muwardi No. 71, Gayam, Sukoharjo',
+  spesialis: [
+    {
+      id: 'sp-skh-dalam',
+      poli: 'Poli Penyakit Dalam',
+      dokter: 'dr. Sri Mulyani, Sp.PD',
+      jamPraktik: ['Pagi (08:00 - 11:00 WIB)', 'Siang (12:30 - 14:30 WIB)'],
+    },
+    {
+      id: 'sp-skh-saraf',
+      poli: 'Poli Saraf',
+      dokter: 'dr. Yudha Pratama, Sp.N',
+      jamPraktik: ['Pagi (08:30 - 11:30 WIB)', 'Siang (13:00 - 15:00 WIB)'],
+    },
+  ],
+};
+
+const RS_KASIH_IBU: ReferralHospitalOption = {
+  id: 'rs-kasih-ibu',
+  nama: 'RS KASIH IBU SURAKARTA',
+  alamat: 'Jl. Brigjen Slamet Riyadi No. 404, Surakarta',
+  spesialis: [
+    {
+      id: 'sp-ki-mata',
+      poli: 'Poli Mata',
+      dokter: 'dr. Lina Hartono, Sp.M',
+      jamPraktik: ['Pagi (08:00 - 11:30 WIB)', 'Siang (13:00 - 15:00 WIB)'],
+    },
+    {
+      id: 'sp-ki-saraf',
+      poli: 'Poli Saraf',
+      dokter: 'dr. Fajar Prasetyo, Sp.N',
+      jamPraktik: ['Pagi (08:30 - 11:30 WIB)', 'Siang (13:30 - 15:30 WIB)'],
+    },
+  ],
+};
+
+export function getReferralHospitalsForFktp(faskesName: string): readonly ReferralHospitalOption[] {
+  const normalized = faskesName.toUpperCase();
+  if (normalized.includes('PUSKESMAS BAKI')) {
+    return [RSUD_SUKOHARJO, RS_OEN_SOLO_BARU];
+  }
+  if (normalized.includes('SENTOSA')) {
+    return [RS_KASIH_IBU, RS_OEN_SOLO_BARU];
+  }
+  return [RS_OEN_SOLO_BARU, RSU_INDRIATI];
+}
+
+export const BRANCH_OFFICE_CHOICES: readonly BranchOfficeOption[] = [
+  {
+    id: 'kc-surakarta',
+    nama: 'KANTOR CABANG SURAKARTA',
+    alamat: 'Jl. LU Adisucipto No. 129, Jajar, Laweyan, Surakarta',
+    layanan: [
+      'Perubahan Data & Pindah Faskes',
+      'Aktivasi / Cetak Ulang Kartu JKN',
+      'Informasi & Pengaduan Kepesertaan',
+    ],
+    jamBuka: ['Pagi (08:00 - 11:30 WIB)', 'Siang (13:00 - 15:00 WIB)'],
+  },
+  {
+    id: 'kc-sukoharjo',
+    nama: 'KANTOR LAYANAN SUKOHARJO',
+    alamat: 'Jl. Jenderal Sudirman No. 199, Sukoharjo',
+    layanan: [
+      'Perubahan Data & Pindah Faskes',
+      'Informasi & Pengaduan Kepesertaan',
+      'Pendaftaran Peserta Baru',
+    ],
+    jamBuka: ['Pagi (08:00 - 11:30 WIB)', 'Siang (13:00 - 15:00 WIB)'],
+  },
+];
 
 export const FACILITY_OPTIONS: readonly FacilityOption[] = buildFacilitiesForPatient(PATIENT_DATA);
 
@@ -220,6 +371,8 @@ export function createDefaultAccountState(): AccountState {
     medications: [...DEFAULT_MEDICATIONS],
     visitHistory: [...DEFAULT_VISIT_HISTORY],
     lastScreening: null,
+    referrals: [],
+    followUpSchedules: [],
   });
 }
 
@@ -332,11 +485,47 @@ export function findDayOptionById(dayId: string, hariIniTutup: boolean): DayOpti
   );
 }
 
+export function formatIndonesianDateShort(date: Date): string {
+  const monthName = MONTH_NAMES_ID[date.getUTCMonth()] ?? 'Desember';
+  return `${String(date.getUTCDate())} ${monthName} ${String(date.getUTCFullYear())}`;
+}
+
+export function toIsoDateOnly(date: Date): string {
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(date.getUTCDate()).padStart(2, '0');
+  return `${String(date.getUTCFullYear())}-${month}-${day}`;
+}
+
+export function resolveDateFromDayId(dayId: string): Date {
+  const base = new Date(Date.UTC(2026, 10, 29));
+  if (dayId === 'hari-ini') return base;
+  if (dayId === 'besok') return new Date(base.getTime() + 86_400_000);
+  if (dayId === 'lusa') return new Date(base.getTime() + 2 * 86_400_000);
+  if (dayId.startsWith('tgl-')) {
+    const parsed = new Date(`${dayId.slice(4)}T00:00:00Z`);
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  return new Date(base.getTime() + 86_400_000);
+}
+
+export function dayIdFromIsoDate(isoDate: string): string {
+  return `tgl-${isoDate}`;
+}
+
+export function remainingReferralDays(referral: { tanggalKedaluwarsaIso: string }): number {
+  const exp = new Date(`${referral.tanggalKedaluwarsaIso}T00:00:00Z`);
+  const refToday = new Date(Date.UTC(2026, 10, 29));
+  if (Number.isNaN(exp.getTime())) return 90;
+  const diff = Math.round((exp.getTime() - refToday.getTime()) / 86_400_000);
+  return Math.max(0, diff);
+}
+
 export const SYMPTOM_CHIPS: readonly string[] = [
-  'Kontrol Rutin & Ambil Obat',
-  'Pemeriksaan Tekanan Darah / Gula',
-  'Pusing / Nyeri Sendi',
-  'Minta Surat Rujukan Baru',
+  'Tremor di tangan / kesemutan',
+  'Tangan kiri terasa lemah',
+  'Sakit perut / nyeri ulu hati',
+  'Pusing / tekanan darah tinggi',
+  'Kontrol gula darah & obat rutin',
 ];
 
 export interface FaqItem {

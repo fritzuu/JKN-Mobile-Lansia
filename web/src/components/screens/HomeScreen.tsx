@@ -1,10 +1,17 @@
 import {
   ChevronRight,
   Info,
+  Square,
   UserCheck,
   Volume2,
 } from 'lucide-react';
-import type { Patient, QueueTicket, VoicePrompt } from '../../schemas/jknSchemas.ts';
+import type {
+  FollowUpSchedule,
+  Patient,
+  QueueTicket,
+  ReferralRecord,
+  VoicePrompt,
+} from '../../schemas/jknSchemas.ts';
 import { GrandparentsHeroSvg, MobileJknBrandLogo } from '../ui/GrandparentsHeroSvg.tsx';
 
 export type HomeFeatureDestination =
@@ -19,11 +26,15 @@ interface HomeScreenProps {
   isEkstra: boolean;
   isJumbo: boolean;
   isCustomAccount: boolean;
+  isSpeaking?: boolean;
   activeProfile: Patient;
   activeTicket: QueueTicket | null;
+  activeReferral: ReferralRecord | null;
+  activeFollowUp: FollowUpSchedule | null;
   pendingMedsCount: number;
   onNavigateFeature: (dest: HomeFeatureDestination) => void;
   onOpenComfortDrawer: () => void;
+  onToggleVoiceGuide?: () => void;
   onSpeak: (prompt: VoicePrompt) => void;
 }
 
@@ -31,11 +42,15 @@ export function HomeScreen({
   isEkstra,
   isJumbo,
   isCustomAccount,
+  isSpeaking = false,
   activeProfile,
   activeTicket,
+  activeReferral,
+  activeFollowUp,
   pendingMedsCount,
   onNavigateFeature,
   onOpenComfortDrawer,
+  onToggleVoiceGuide,
   onSpeak,
 }: HomeScreenProps) {
   const heroTitleSize = isJumbo ? 'text-[28px]' : isEkstra ? 'text-[26px]' : 'text-[24px]';
@@ -69,7 +84,7 @@ export function HomeScreen({
         <div
           aria-hidden="true"
           className="hero-wave-surface pointer-events-none absolute inset-0 bg-cover bg-top bg-no-repeat"
-          style={{ backgroundImage: "url('/images/hero-wave-bg.jpg')" }}
+          style={{ backgroundImage: "url('/images/hero-wave-bg.webp')" }}
         />
         <div
           aria-hidden="true"
@@ -110,13 +125,19 @@ export function HomeScreen({
 
             <button
               type="button"
-              onClick={handleGreetingVoice}
-              className={`min-h-[46px] px-3.5 py-1.5 rounded-full bg-white/95 border border-[#0A56B3] text-[#0A56B3] font-extrabold inline-flex items-center gap-1.5 shadow-sm cursor-pointer hover:bg-[#EFF6FF] ${
-                isJumbo ? 'text-[17px]' : isEkstra ? 'text-[16px]' : 'text-[14px]'
-              }`}
+              onClick={onToggleVoiceGuide ?? handleGreetingVoice}
+              className={`min-h-[46px] px-3.5 py-1.5 rounded-full font-extrabold inline-flex items-center gap-1.5 shadow-sm cursor-pointer border ${
+                isSpeaking
+                  ? 'bg-[#FEF3C7] border-[#B45309] text-[#92400E]'
+                  : 'bg-white/95 border-[#0A56B3] text-[#0A56B3] hover:bg-[#EFF6FF]'
+              } ${isJumbo ? 'text-[17px]' : isEkstra ? 'text-[16px]' : 'text-[14px]'}`}
             >
-              <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Bacakan Halaman</span>
+              {isSpeaking ? (
+                <Square className="w-4 h-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>{isSpeaking ? 'Hentikan Suara' : 'Dengarkan'}</span>
             </button>
           </div>
           <GrandparentsHeroSvg compact={isJumbo} />
@@ -136,7 +157,7 @@ export function HomeScreen({
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-16 h-14 rounded-2xl bg-white/95 border border-white/60 p-1.5 flex items-center justify-center shrink-0 shadow-sm">
               <img
-                src="/images/icon-kartu-jkn.png"
+                src="/images/icon-kartu-jkn.webp"
                 alt=""
                 aria-hidden="true"
                 className="w-full h-full object-contain"
@@ -168,7 +189,7 @@ export function HomeScreen({
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="w-16 h-14 rounded-2xl bg-white border border-[#10B981] p-1.5 flex items-center justify-center shrink-0 shadow-sm">
                 <img
-                  src="/images/icon-antrean-rs.png"
+                  src="/images/icon-antrean-rs.webp"
                   alt=""
                   aria-hidden="true"
                   className="w-full h-full object-contain"
@@ -201,7 +222,7 @@ export function HomeScreen({
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="w-16 h-14 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] p-1.5 flex items-center justify-center shrink-0">
                 <img
-                  src="/images/icon-antrean-rs.png"
+                  src="/images/icon-antrean-rs.webp"
                   alt=""
                   aria-hidden="true"
                   className="w-full h-full object-contain"
@@ -211,8 +232,16 @@ export function HomeScreen({
                 <span className={`block ${cardTitleSize} font-extrabold text-[#0F172A] leading-snug break-words`}>
                   Antrean Online
                 </span>
-                <span className={`block ${subSize} font-semibold text-[#334155] leading-snug`}>
-                  Daftar periksa ke Klinik atau RS (2 langkah)
+                <span
+                  className={`block ${subSize} font-semibold leading-snug ${
+                    activeFollowUp || activeReferral ? 'text-[#03543F] font-bold' : 'text-[#334155]'
+                  }`}
+                >
+                  {activeFollowUp
+                    ? `Kontrol Ulang: ${activeFollowUp.tanggalKontrolLabel}`
+                    : activeReferral
+                      ? `Rujukan Aktif ke ${activeReferral.rumahSakitTujuan}`
+                      : 'Ambil Antrean Faskes 1 / Rujukan / Cabang'}
                 </span>
               </div>
             </div>
@@ -234,7 +263,7 @@ export function HomeScreen({
             <div className="flex items-start justify-between gap-2">
               <span className="w-14 h-14 rounded-2xl bg-white border border-[#C4B5FD] p-1.5 flex items-center justify-center shrink-0 shadow-sm">
                 <img
-                  src="/images/icon-obat-catatan.png"
+                  src="/images/icon-obat-catatan.webp"
                   alt=""
                   aria-hidden="true"
                   className="w-full h-full object-contain"
@@ -268,7 +297,7 @@ export function HomeScreen({
             <div className="flex items-start justify-between gap-2">
               <span className="w-14 h-14 rounded-2xl bg-white border border-[#86EFAC] p-1.5 flex items-center justify-center shrink-0 shadow-sm">
                 <img
-                  src="/images/icon-telepon-keluarga.png"
+                  src="/images/icon-telepon-keluarga.webp"
                   alt=""
                   aria-hidden="true"
                   className="w-full h-full object-contain"

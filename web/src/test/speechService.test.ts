@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VoiceClipIdSchema } from '../schemas/jknSchemas.ts';
-import { clipAudioPath, playVoicePrompt, stopSpeaking } from '../services/speechService.ts';
+import {
+  clipAudioPath,
+  normalizeSpeechText,
+  playVoicePrompt,
+  stopSpeaking,
+  subscribeSpeakingState,
+} from '../services/speechService.ts';
 
 class MockSpeechSynthesisUtterance {
   text: string;
@@ -21,7 +27,7 @@ describe('speechService (pre-rendered MP3 audio clips)', () => {
   });
 
   it('maps every VoiceClipId to a valid /audio/{id}.mp3 asset path', () => {
-    expect(VoiceClipIdSchema.options).toHaveLength(27);
+    expect(VoiceClipIdSchema.options).toHaveLength(16);
     for (const clipId of VoiceClipIdSchema.options) {
       expect(clipAudioPath(clipId)).toBe(`/audio/${clipId}.mp3`);
     }
@@ -94,5 +100,40 @@ describe('speechService (pre-rendered MP3 audio clips)', () => {
 
     await Promise.resolve();
     expect(speak).toHaveBeenCalledTimes(1);
+  });
+
+  it('normalizes JKN abbreviations, queue codes, and clock ranges for natural TTS', () => {
+    expect(
+      normalizeSpeechText('Antrean P-009 pukul 08:00 - 11:30 WIB di FKTP dr. Salman Sp.PD'),
+    ).toBe(
+      'Antrean P, 9 pukul 8 sampai 11 lewat 30 di Klinik dokter Salman spesialis penyakit dalam',
+    );
+    expect(
+      normalizeSpeechText('Rujukan A-014 ke FKRTL RSUD lewat BPJS JKN'),
+    ).toBe(
+      'Rujukan A, 14 ke Rumah Sakit Rumah Sakit Umum Daerah lewat BPJS JKN',
+    );
+  });
+
+  it('notifies subscribers when speech starts and stops', () => {
+    const events: boolean[] = [];
+    const unsubscribe = subscribeSpeakingState((s) => events.push(s));
+
+    vi.stubGlobal('SpeechSynthesisUtterance', MockSpeechSynthesisUtterance);
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        speaking: false,
+        pending: false,
+        speak: vi.fn(),
+        cancel: vi.fn(),
+      },
+    });
+
+    playVoicePrompt({ forceDynamicTts: true, text: 'Halo pasien.' });
+    stopSpeaking();
+    unsubscribe();
+
+    expect(events).toEqual([true, false]);
   });
 });

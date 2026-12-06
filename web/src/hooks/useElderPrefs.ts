@@ -3,10 +3,17 @@ import type {
   AccessibilityPreset,
   AuthMode,
   ElderPrefs,
+  HapticStrength,
   TextScale,
   VoicePrompt,
 } from '../schemas/jknSchemas.ts';
-import { playVoicePrompt, stopSpeaking } from '../services/speechService.ts';
+import {
+  isSpeakingNow,
+  playVoicePrompt,
+  playVoicePromptAfterDelay,
+  stopSpeaking,
+  subscribeSpeakingState,
+} from '../services/speechService.ts';
 import { loadElderPrefs, saveElderPrefs } from '../services/storageService.ts';
 import { triggerTactileCue, type TactileCueKind } from '../services/tactileFeedback.ts';
 
@@ -14,6 +21,7 @@ export interface ElderPrefsController {
   prefs: ElderPrefs;
   isEkstra: boolean;
   isJumbo: boolean;
+  isSpeaking: boolean;
   toggleTextScale: () => void;
   setTextScale: (scale: TextScale) => void;
   applyPreset: (preset: AccessibilityPreset) => void;
@@ -23,8 +31,16 @@ export interface ElderPrefsController {
   toggleReduceMotion: () => void;
   toggleAutoVoice: () => void;
   toggleTactileFeedback: () => void;
+  setHapticStrength: (strength: HapticStrength) => void;
   playCue: (kind?: TactileCueKind) => void;
   speakNow: (prompt: VoicePrompt, isCustomAccount?: boolean) => boolean;
+  speakAfterDelay: (
+    prompt: VoicePrompt,
+    delayMs: number,
+    isCustomAccount?: boolean,
+  ) => void;
+  stopVoice: () => void;
+  testQueueCallSound: () => void;
   loginWithMode: (mode: AuthMode) => void;
   logoutToAuthScreen: () => void;
 }
@@ -38,6 +54,9 @@ const PRESET_CONFIGS: Record<
     | 'highContrastBorders'
     | 'largeTouchSpacing'
     | 'reduceMotion'
+    | 'autoVoice'
+    | 'hapticStrength'
+    | 'tactileFeedback'
   >
 > = {
   standar: {
@@ -46,6 +65,9 @@ const PRESET_CONFIGS: Record<
     highContrastBorders: false,
     largeTouchSpacing: false,
     reduceMotion: false,
+    autoVoice: false,
+    hapticStrength: 'lembut',
+    tactileFeedback: true,
   },
   buram: {
     textScale: 'jumbo',
@@ -53,6 +75,9 @@ const PRESET_CONFIGS: Record<
     highContrastBorders: true,
     largeTouchSpacing: false,
     reduceMotion: false,
+    autoVoice: true,
+    hapticStrength: 'lembut',
+    tactileFeedback: true,
   },
   silau: {
     textScale: 'ekstra',
@@ -60,6 +85,9 @@ const PRESET_CONFIGS: Record<
     highContrastBorders: true,
     largeTouchSpacing: false,
     reduceMotion: true,
+    autoVoice: false,
+    hapticStrength: 'lembut',
+    tactileFeedback: true,
   },
   kontras: {
     textScale: 'ekstra',
@@ -67,6 +95,9 @@ const PRESET_CONFIGS: Record<
     highContrastBorders: true,
     largeTouchSpacing: false,
     reduceMotion: false,
+    autoVoice: false,
+    hapticStrength: 'lembut',
+    tactileFeedback: true,
   },
   tremor: {
     textScale: 'ekstra',
@@ -74,27 +105,33 @@ const PRESET_CONFIGS: Record<
     highContrastBorders: true,
     largeTouchSpacing: true,
     reduceMotion: true,
+    autoVoice: false,
+    hapticStrength: 'kuat',
+    tactileFeedback: true,
   },
 };
 
 export function useElderPrefs(): ElderPrefsController {
   const [prefs, setPrefs] = useState<ElderPrefs>(() => loadElderPrefs());
+  const [isSpeaking, setIsSpeaking] = useState<boolean>(() => isSpeakingNow());
 
   useEffect(() => {
     saveElderPrefs(prefs);
   }, [prefs]);
 
   useEffect(() => {
+    const unsubscribe = subscribeSpeakingState(setIsSpeaking);
     return () => {
+      unsubscribe();
       stopSpeaking();
     };
   }, []);
 
   const playCue = useCallback(
     (kind: TactileCueKind = 'tap') => {
-      triggerTactileCue(kind, prefs.tactileFeedback);
+      triggerTactileCue(kind, prefs.tactileFeedback, prefs.hapticStrength);
     },
-    [prefs.tactileFeedback],
+    [prefs.hapticStrength, prefs.tactileFeedback],
   );
 
   const toggleTextScale = useCallback(() => {
@@ -120,15 +157,15 @@ export function useElderPrefs(): ElderPrefsController {
 
   const applyPreset = useCallback(
     (preset: AccessibilityPreset) => {
-      triggerTactileCue('confirm', prefs.tactileFeedback);
       const next = PRESET_CONFIGS[preset];
+      triggerTactileCue('confirm', next.tactileFeedback, next.hapticStrength);
       setPrefs((prev) => ({
         ...prev,
         activePreset: preset,
         ...next,
       }));
     },
-    [prefs.tactileFeedback],
+    [],
   );
 
   const toggleWarmAntiGlare = useCallback(() => {
@@ -154,11 +191,14 @@ export function useElderPrefs(): ElderPrefsController {
   const toggleAutoVoice = useCallback(() => {
     const nextVoice = !prefs.autoVoice;
     triggerTactileCue('confirm', prefs.tactileFeedback);
-    setPrefs((prev) => ({ ...prev, autoVoice: nextVoice }));
+    setPrefs((prev) => ({
+      ...prev,
+      autoVoice: nextVoice,
+    }));
     if (nextVoice) {
       playVoicePrompt({
-        clipId: 'voice-enabled',
-        text: 'Panduan suara diaktifkan.',
+        forceDynamicTts: true,
+        text: 'Panduan suara otomatis diaktifkan.',
       });
     } else {
       stopSpeaking();
@@ -167,11 +207,32 @@ export function useElderPrefs(): ElderPrefsController {
 
   const toggleTactileFeedback = useCallback(() => {
     const nextTactile = !prefs.tactileFeedback;
-    setPrefs((prev) => ({ ...prev, tactileFeedback: nextTactile }));
+    const nextStrength: HapticStrength = nextTactile
+      ? prefs.hapticStrength === 'mati'
+        ? 'lembut'
+        : prefs.hapticStrength
+      : 'mati';
+    setPrefs((prev) => ({
+      ...prev,
+      tactileFeedback: nextTactile,
+      hapticStrength: nextStrength,
+    }));
     if (nextTactile) {
-      triggerTactileCue('confirm', true);
+      triggerTactileCue('confirm', true, nextStrength);
     }
-  }, [prefs.tactileFeedback]);
+  }, [prefs.hapticStrength, prefs.tactileFeedback]);
+
+  const setHapticStrength = useCallback((strength: HapticStrength) => {
+    const enabled = strength !== 'mati';
+    setPrefs((prev) => ({
+      ...prev,
+      hapticStrength: strength,
+      tactileFeedback: enabled,
+    }));
+    if (enabled) {
+      triggerTactileCue('confirm', true, strength);
+    }
+  }, []);
 
   const speakNow = useCallback(
     (prompt: VoicePrompt, isCustomAccount = false): boolean => {
@@ -183,6 +244,34 @@ export function useElderPrefs(): ElderPrefsController {
     },
     [],
   );
+
+  const speakAfterDelay = useCallback(
+    (prompt: VoicePrompt, delayMs: number, isCustomAccount = false): void => {
+      playVoicePromptAfterDelay(
+        {
+          ...prompt,
+          forceDynamicTts: prompt.forceDynamicTts ?? isCustomAccount,
+        },
+        delayMs,
+      );
+    },
+    [],
+  );
+
+  const stopVoice = useCallback(() => {
+    stopSpeaking();
+  }, []);
+
+  const testQueueCallSound = useCallback(() => {
+    triggerTactileCue('queueCall', true);
+    playVoicePromptAfterDelay(
+      {
+        forceDynamicTts: true,
+        text: 'Contoh bel panggilan antrean. Nomor antrean P-009, silakan menuju ruang periksa Poli Umum.',
+      },
+      850,
+    );
+  }, []);
 
   const loginWithMode = useCallback(
     (mode: AuthMode) => {
@@ -206,6 +295,7 @@ export function useElderPrefs(): ElderPrefsController {
     prefs,
     isEkstra: prefs.textScale === 'ekstra' || prefs.textScale === 'jumbo',
     isJumbo: prefs.textScale === 'jumbo',
+    isSpeaking,
     toggleTextScale,
     setTextScale,
     applyPreset,
@@ -215,8 +305,12 @@ export function useElderPrefs(): ElderPrefsController {
     toggleReduceMotion,
     toggleAutoVoice,
     toggleTactileFeedback,
+    setHapticStrength,
     playCue,
     speakNow,
+    speakAfterDelay,
+    stopVoice,
+    testQueueCallSound,
     loginWithMode,
     logoutToAuthScreen,
   };

@@ -12,6 +12,9 @@ export const AccessibilityPresetSchema = z.enum([
 ]);
 export type AccessibilityPreset = z.infer<typeof AccessibilityPresetSchema>;
 
+export const HapticStrengthSchema = z.enum(['mati', 'lembut', 'kuat']);
+export type HapticStrength = z.infer<typeof HapticStrengthSchema>;
+
 export const TabRouteSchema = z.enum(['beranda', 'menu', 'notifikasi', 'profil']);
 export type TabRoute = z.infer<typeof TabRouteSchema>;
 
@@ -29,17 +32,6 @@ export const VoiceClipIdSchema = z.enum([
   'home-no-ticket',
   'home-ticket-rs',
   'home-ticket-klinik',
-  'wizard-step-1',
-  'wizard-step-2-rs',
-  'wizard-step-2-klinik',
-  'ticket-created-rs',
-  'ticket-created-klinik',
-  'ticket-read-rs',
-  'ticket-read-rs-siang',
-  'ticket-read-klinik',
-  'tab-kartu',
-  'tab-bantuan',
-  'tab-tiket-kosong',
   'ticket-cancelled',
   'card-copied',
   'faq-1',
@@ -129,8 +121,14 @@ export const ScreeningResultSchema = z.object({
 });
 export type ScreeningResult = z.infer<typeof ScreeningResultSchema>;
 
-export const FacilityTypeSchema = z.enum(['fkrtl', 'fktp']);
+export const FacilityTypeSchema = z.enum(['fkrtl', 'fktp', 'kantorCabang']);
 export type FacilityType = z.infer<typeof FacilityTypeSchema>;
+
+export const QueueFlowTypeSchema = z.enum(['fktp', 'fkrtl', 'kantorCabang']);
+export type QueueFlowType = z.infer<typeof QueueFlowTypeSchema>;
+
+export const optionalNullableString = () =>
+  z.preprocess((v) => (v === null ? undefined : v), z.string().optional());
 
 export const FacilityOptionSchema = z.object({
   id: z.string().min(1),
@@ -140,8 +138,8 @@ export const FacilityOptionSchema = z.object({
   namaFasilitas: z.string().min(1),
   namaPoli: z.string().min(1),
   alamat: z.string().min(1),
-  nomorRujukan: z.string().optional(),
-  berlakuSampai: z.string().optional(),
+  nomorRujukan: optionalNullableString(),
+  berlakuSampai: optionalNullableString(),
   hariIniTutup: z.boolean(),
   jamBuka: z.array(z.string().min(1)).min(1),
 });
@@ -152,7 +150,7 @@ export const DayOptionSchema = z.object({
   label: z.string().min(1),
   tanggalLengkap: z.string().min(1),
   tersedia: z.boolean(),
-  alasanTutup: z.string().optional(),
+  alasanTutup: optionalNullableString(),
 });
 export type DayOption = z.infer<typeof DayOptionSchema>;
 
@@ -177,8 +175,114 @@ export const QueueTicketSchema = z.object({
   keluhan: z.string().min(1),
   statusTahap: QueueStatusStepSchema,
   dibuatPadaIso: z.string().min(1),
+  tenagaMedis: z.preprocess(
+    (v) => (v === null || v === undefined ? '' : v),
+    z.string(),
+  ),
+  nomorRujukan: optionalNullableString(),
+  berlakuSampai: optionalNullableString(),
+  referralId: optionalNullableString(),
+  followUpId: optionalNullableString(),
+  tanggalIso: optionalNullableString(),
 });
 export type QueueTicket = z.infer<typeof QueueTicketSchema>;
+
+export interface ComplaintValidationResult {
+  isValid: boolean;
+  errorMessage?: string;
+}
+
+/** Validates FKTP complaint text so patients enter real medical symptoms instead of referral-letter-only requests. */
+export function validateFktpComplaint(raw: string): ComplaintValidationResult {
+  const cleaned = raw.trim().toLowerCase();
+  if (cleaned.length < 5) {
+    return {
+      isValid: false,
+      errorMessage:
+        'Mohon tuliskan keluhan medis yang dirasakan (minimal 5 huruf), misalnya: tremor, tangan kiri lemah, atau sakit perut.',
+    };
+  }
+  const mentionsReferral = /\b(rujukan|rujuk|dirujuk)\b/i.test(cleaned);
+  if (mentionsReferral) {
+    const withoutFiller = cleaned
+      .replaceAll(/[^a-z0-9\s]/g, ' ')
+      .replaceAll(
+        /\b(saya|aku|kami|mau|ingin|minta|meminta|tolong|butuh|perlu|buat|buatkan|bikin|bikinkan|ambil|ambilkan|perpanjang|surat|rujukan|rujuk|dirujuk|ke|rs|rumah|sakit|faskes|dok|dokter|pak|bu|hanya|cuma|saja|aja|untuk|yang|baru|lanjutan|kontrol)\b/g,
+        ' ',
+      )
+      .replaceAll(/\s+/g, ' ')
+      .trim();
+    if (withoutFiller.length < 4) {
+      return {
+        isValid: false,
+        errorMessage:
+          'Tidak bisa hanya menuliskan permintaan surat rujukan. Tuliskan keluhan medis nyata yang dirasakan, misalnya: tremor, tangan kiri lemah, atau sakit perut.',
+      };
+    }
+  }
+  return { isValid: true };
+}
+
+export const ReferralRecordSchema = z.object({
+  id: z.string().min(1),
+  nomorRujukan: z.string().min(1),
+  pasienId: z.string().min(1),
+  namaPasien: z.string().min(1),
+  faskesPerujuk: z.string().min(1),
+  hospitalId: z.string().min(1),
+  rumahSakitTujuan: z.string().min(1),
+  alamatRs: z.string().min(1),
+  poliSpesialis: z.string().min(1),
+  dokterSpesialis: z.string().min(1),
+  rencanaTanggalLabel: z.string().min(1),
+  rencanaTanggalIso: z.string().min(1),
+  rencanaJam: z.string().min(1),
+  tanggalTerbitIso: z.string().min(1),
+  tanggalKedaluwarsaIso: z.string().min(1),
+  tanggalKedaluwarsaLabel: z.string().min(1),
+  keluhanAsal: z.string().default(''),
+  diagnosaAwal: z.string().default(''),
+  aktif: z.boolean().default(true),
+});
+export type ReferralRecord = z.infer<typeof ReferralRecordSchema>;
+
+export const FollowUpScheduleSchema = z.object({
+  id: z.string().min(1),
+  referralId: z.string(),
+  pasienId: z.string().min(1),
+  namaPasien: z.string().min(1),
+  rumahSakitTujuan: z.string().min(1),
+  poliSpesialis: z.string().min(1),
+  dokterSpesialis: z.string().min(1),
+  tanggalKontrolLabel: z.string().min(1),
+  tanggalKontrolIso: z.string().min(1),
+  jamKontrol: z.string().min(1),
+  catatanDokter: z.string().default(''),
+  aktif: z.boolean().default(true),
+});
+export type FollowUpSchedule = z.infer<typeof FollowUpScheduleSchema>;
+
+export interface SpecialistDoctorOption {
+  id: string;
+  poli: string;
+  dokter: string;
+  jamPraktik: readonly string[];
+}
+
+export interface ReferralHospitalOption {
+  id: string;
+  nama: string;
+  alamat: string;
+  spesialis: readonly SpecialistDoctorOption[];
+}
+
+export interface BranchOfficeOption {
+  id: string;
+  nama: string;
+  alamat: string;
+  layanan: readonly string[];
+  jamBuka: readonly string[];
+}
 
 export const ElderPrefsSchema = z.object({
   textScale: TextScaleSchema,
@@ -189,6 +293,7 @@ export const ElderPrefsSchema = z.object({
   reduceMotion: z.boolean().default(false),
   autoVoice: z.boolean(),
   tactileFeedback: z.boolean().default(true),
+  hapticStrength: HapticStrengthSchema.default('lembut'),
   isAuthenticated: z.boolean(),
   lastAuthMode: AuthModeSchema,
   preferredVoiceURI: z.string().optional(),
@@ -205,5 +310,7 @@ export const AccountStateSchema = z.object({
   medications: z.array(MedicationItemSchema),
   visitHistory: z.array(VisitHistoryItemSchema),
   lastScreening: ScreeningResultSchema.nullable(),
+  referrals: z.array(ReferralRecordSchema).default([]),
+  followUpSchedules: z.array(FollowUpScheduleSchema).default([]),
 });
 export type AccountState = z.infer<typeof AccountStateSchema>;

@@ -9,16 +9,32 @@ import {
 import {
   AccountStateSchema,
   EmergencyContactSchema,
+  FollowUpScheduleSchema,
   MedicationItemSchema,
   PatientSchema,
+  ReferralRecordSchema,
   ScreeningResultSchema,
+  VisitHistoryItemSchema,
   normalizeEmergencyContacts,
   type AccountState,
+  type BranchOfficeOption,
+  type DayOption,
   type EmergencyContact,
+  type FollowUpSchedule,
   type MedicationItem,
+  type QueueTicket,
+  type ReferralHospitalOption,
+  type ReferralRecord,
   type RegistrationHelper,
   type ScreeningResult,
+  type SpecialistDoctorOption,
 } from '../schemas/jknSchemas.ts';
+import {
+  formatIndonesianDateShort,
+  remainingReferralDays,
+  resolveDateFromDayId,
+  toIsoDateOnly,
+} from '../data/mockPatientData.ts';
 import { loadAccountState, saveAccountState } from '../services/storageService.ts';
 
 export interface RegisterAccountInput {
@@ -280,10 +296,254 @@ export function useElderAccount() {
     });
   }, []);
 
+  const matchesFamilyMember = useCallback(
+    (targetPatientId: string, recordPatientId: string, recordPatientName: string): boolean => {
+      if (recordPatientId === targetPatientId) return true;
+      const targetMember = account.familyMembers.find((m) => m.id === targetPatientId);
+      if (!targetMember) return false;
+      const normalizedTarget = targetMember.nama.trim().toUpperCase();
+      const normalizedRecord = recordPatientName.trim().toUpperCase();
+      return normalizedTarget.length > 0 && normalizedTarget === normalizedRecord;
+    },
+    [account.familyMembers],
+  );
+
+  const activeReferralFor = useCallback(
+    (patientId: string): ReferralRecord | null => {
+      return (
+        account.referrals.find(
+          (r) =>
+            matchesFamilyMember(patientId, r.pasienId, r.namaPasien) &&
+            r.aktif &&
+            remainingReferralDays(r) > 0,
+        ) ?? null
+      );
+    },
+    [account.referrals, matchesFamilyMember],
+  );
+
+  const activeFollowUpFor = useCallback(
+    (patientId: string): FollowUpSchedule | null => {
+      return (
+        account.followUpSchedules.find(
+          (f) => matchesFamilyMember(patientId, f.pasienId, f.namaPasien) && f.aktif,
+        ) ?? null
+      );
+    },
+    [account.followUpSchedules, matchesFamilyMember],
+  );
+
+  const completeFktpWithoutReferral = useCallback(
+    (ticket: QueueTicket, diagnosaRingkas: string, resepObat: string) => {
+      const historyEntry = VisitHistoryItemSchema.parse({
+        id: `visit-${String(Date.now())}`,
+        tanggal: ticket.tanggalLengkap,
+        namaFasilitas: ticket.namaFasilitas,
+        poli: ticket.namaPoli,
+        dokter: ticket.tenagaMedis || 'Dokter Faskes 1',
+        diagnosaRingkas:
+          diagnosaRingkas.trim() || `Selesai ditangani di Faskes 1 (${ticket.keluhan})`,
+        resepObat: resepObat.trim() || 'Resep obat rawat jalan Faskes 1',
+      });
+      setAccount((prev) => ({
+        ...prev,
+        visitHistory: [historyEntry, ...prev.visitHistory],
+      }));
+    },
+    [],
+  );
+
+  const issueFktpReferral = useCallback(
+    (payload: {
+      ticket: QueueTicket;
+      hospital: ReferralHospitalOption;
+      specialist: SpecialistDoctorOption;
+      plannedDay: DayOption;
+      plannedJam: string;
+      diagnosaAwal: string;
+    }): ReferralRecord => {
+      const issuedDate = new Date(Date.UTC(2026, 10, 29));
+      const expiryDate = new Date(issuedDate.getTime() + 90 * 86_400_000);
+      const plannedDate = resolveDateFromDayId(payload.plannedDay.id);
+      const referralNumber = `0151R0081129K${String(Math.floor(410 + (Date.now() % 500))).padStart(4, '0')}`;
+
+      const referral = ReferralRecordSchema.parse({
+        id: `ref-${String(Date.now())}`,
+        nomorRujukan: referralNumber,
+        pasienId: payload.ticket.pasienId,
+        namaPasien: payload.ticket.namaPasien,
+        faskesPerujuk: payload.ticket.namaFasilitas,
+        hospitalId: payload.hospital.id,
+        rumahSakitTujuan: payload.hospital.nama,
+        alamatRs: payload.hospital.alamat,
+        poliSpesialis: payload.specialist.poli,
+        dokterSpesialis: payload.specialist.dokter,
+        rencanaTanggalLabel: payload.plannedDay.tanggalLengkap,
+        rencanaTanggalIso: toIsoDateOnly(plannedDate),
+        rencanaJam: payload.plannedJam,
+        tanggalTerbitIso: toIsoDateOnly(issuedDate),
+        tanggalKedaluwarsaIso: toIsoDateOnly(expiryDate),
+        tanggalKedaluwarsaLabel: formatIndonesianDateShort(expiryDate),
+        keluhanAsal: payload.ticket.keluhan,
+        diagnosaAwal:
+          payload.diagnosaAwal.trim() ||
+          `Perlu evaluasi lanjutan ${payload.specialist.poli}`,
+        aktif: true,
+      });
+
+      const historyEntry = VisitHistoryItemSchema.parse({
+        id: `visit-${String(Date.now())}`,
+        tanggal: payload.ticket.tanggalLengkap,
+        namaFasilitas: payload.ticket.namaFasilitas,
+        poli: payload.ticket.namaPoli,
+        dokter: payload.ticket.tenagaMedis || 'Dokter Faskes 1',
+        diagnosaRingkas: `${referral.diagnosaAwal} — Dirujuk ke ${payload.hospital.nama} (${payload.specialist.poli})`,
+        resepObat: `Surat Rujukan ${referralNumber} (berlaku 3 bulan s/d ${referral.tanggalKedaluwarsaLabel})`,
+      });
+
+      setAccount((prev) => ({
+        ...prev,
+        visitHistory: [historyEntry, ...prev.visitHistory],
+        referrals: [
+          referral,
+          ...prev.referrals.map((r) =>
+            r.pasienId === payload.ticket.pasienId ? { ...r, aktif: false } : r,
+          ),
+        ],
+      }));
+
+      return referral;
+    },
+    [],
+  );
+
+  const completeFkrtlWithoutFollowUp = useCallback(
+    (ticket: QueueTicket, diagnosaRingkas: string, resepObat: string) => {
+      const historyEntry = VisitHistoryItemSchema.parse({
+        id: `visit-${String(Date.now())}`,
+        tanggal: ticket.tanggalLengkap,
+        namaFasilitas: ticket.namaFasilitas,
+        poli: ticket.namaPoli,
+        dokter: ticket.tenagaMedis || 'Dokter Spesialis',
+        diagnosaRingkas:
+          diagnosaRingkas.trim() || 'Pemeriksaan spesialis selesai — tidak perlu kontrol ulang',
+        resepObat: resepObat.trim() || 'Lanjutkan obat rutin sesuai anjuran',
+      });
+      setAccount((prev) => ({
+        ...prev,
+        visitHistory: [historyEntry, ...prev.visitHistory],
+        referrals: prev.referrals.map((r) =>
+          ticket.referralId && r.id === ticket.referralId ? { ...r, aktif: false } : r,
+        ),
+        followUpSchedules: prev.followUpSchedules.map((f) =>
+          f.pasienId === ticket.pasienId ? { ...f, aktif: false } : f,
+        ),
+      }));
+    },
+    [],
+  );
+
+  const scheduleFkrtlFollowUp = useCallback(
+    (payload: {
+      ticket: QueueTicket;
+      nextControlDay: DayOption;
+      nextControlJam: string;
+      catatanDokter: string;
+    }): FollowUpSchedule => {
+      const nextDate = resolveDateFromDayId(payload.nextControlDay.id);
+      const schedule = FollowUpScheduleSchema.parse({
+        id: `fu-${String(Date.now())}`,
+        referralId: payload.ticket.referralId ?? '',
+        pasienId: payload.ticket.pasienId,
+        namaPasien: payload.ticket.namaPasien,
+        rumahSakitTujuan: payload.ticket.namaFasilitas,
+        poliSpesialis: payload.ticket.namaPoli.split('—')[0]?.trim() ?? payload.ticket.namaPoli,
+        dokterSpesialis: payload.ticket.tenagaMedis || 'Dokter Spesialis',
+        tanggalKontrolLabel: payload.nextControlDay.tanggalLengkap,
+        tanggalKontrolIso: toIsoDateOnly(nextDate),
+        jamKontrol: payload.nextControlJam,
+        catatanDokter:
+          payload.catatanDokter.trim() || 'Kontrol ulang evaluasi terapi & hasil lab',
+        aktif: true,
+      });
+
+      const historyEntry = VisitHistoryItemSchema.parse({
+        id: `visit-${String(Date.now())}`,
+        tanggal: payload.ticket.tanggalLengkap,
+        namaFasilitas: payload.ticket.namaFasilitas,
+        poli: payload.ticket.namaPoli,
+        dokter: schedule.dokterSpesialis,
+        diagnosaRingkas: `${schedule.catatanDokter} — Jadwal kontrol: ${schedule.tanggalKontrolLabel}`,
+        resepObat: 'Obat rutin dilanjutkan hingga kontrol berikutnya',
+      });
+
+      setAccount((prev) => ({
+        ...prev,
+        visitHistory: [historyEntry, ...prev.visitHistory],
+        followUpSchedules: [
+          schedule,
+          ...prev.followUpSchedules.map((f) =>
+            f.pasienId === payload.ticket.pasienId ? { ...f, aktif: false } : f,
+          ),
+        ],
+      }));
+
+      return schedule;
+    },
+    [],
+  );
+
+  const markFollowUpBooked = useCallback((followUpId: string) => {
+    setAccount((prev) => ({
+      ...prev,
+      followUpSchedules: prev.followUpSchedules.map((f) =>
+        f.id === followUpId ? { ...f, aktif: false } : f,
+      ),
+    }));
+  }, []);
+
+  const recordBranchVisitNote = useCallback(
+    (ticket: QueueTicket, office?: BranchOfficeOption) => {
+      const historyEntry = VisitHistoryItemSchema.parse({
+        id: `visit-${String(Date.now())}`,
+        tanggal: ticket.tanggalLengkap,
+        namaFasilitas: office?.nama ?? ticket.namaFasilitas,
+        poli: ticket.namaPoli,
+        dokter: 'Petugas Layanan BPJS',
+        diagnosaRingkas: `Layanan ${ticket.namaPoli} selesai`,
+        resepObat: 'Administrasi kepesertaan selesai',
+      });
+      setAccount((prev) => ({
+        ...prev,
+        visitHistory: [historyEntry, ...prev.visitHistory],
+      }));
+    },
+    [],
+  );
+
+  const applySyncedClinicalFields = useCallback(
+    (payload: {
+      referrals: AccountState['referrals'];
+      followUpSchedules: AccountState['followUpSchedules'];
+      visitHistory: AccountState['visitHistory'];
+    }) => {
+      setAccount((prev) => ({
+        ...prev,
+        referrals: payload.referrals,
+        followUpSchedules: payload.followUpSchedules,
+        visitHistory:
+          payload.visitHistory.length > 0 ? payload.visitHistory : prev.visitHistory,
+      }));
+    },
+    [],
+  );
+
   return {
     account,
     primaryContact,
     facilityOptions,
+    activeReferralFor,
+    activeFollowUpFor,
     registerNewAccount,
     addEmergencyContact,
     updateEmergencyContact,
@@ -296,5 +556,12 @@ export function useElderAccount() {
     saveScreeningResult,
     switchActiveProfile,
     resetToDemoAccount,
+    completeFktpWithoutReferral,
+    issueFktpReferral,
+    completeFkrtlWithoutFollowUp,
+    scheduleFkrtlFollowUp,
+    markFollowUpBooked,
+    recordBranchVisitNote,
+    applySyncedClinicalFields,
   };
 }

@@ -4,6 +4,7 @@ import {
   PATIENT_DATA,
   buildFacilitiesForPatient,
   createDefaultAccountState,
+  getReferralHospitalsForFktp,
 } from '../data/mockPatientData.ts';
 import {
   AccountStateSchema,
@@ -14,6 +15,7 @@ import {
   PatientSchema,
   QueueTicketSchema,
   normalizeEmergencyContacts,
+  validateFktpComplaint,
 } from '../schemas/jknSchemas.ts';
 import {
   DEFAULT_ELDER_PREFS,
@@ -141,5 +143,17 @@ describe('jknSchemas & storageService', () => {
     expect(normalized.filter((c) => c.utama)).toHaveLength(1);
     expect(normalized[1]?.id).toBe('ec-ibu-sari');
     expect(normalized[1]?.utama).toBe(false);
+  });
+
+  it('validates FKTP complaint rules and restricts partner referral hospitals by FKTP', () => {
+    expect(validateFktpComplaint('Minta surat rujukan saja').isValid).toBe(false);
+    expect(validateFktpComplaint('surat rujukan ke rs').isValid).toBe(false);
+    expect(validateFktpComplaint('Tremor dan tangan kiri lemah').isValid).toBe(true);
+
+    const puskesmasPartners = getReferralHospitalsForFktp('PUSKESMAS BAKI').map((h) => h.nama);
+    expect(puskesmasPartners).toContain('RSUD IR. SOEKARNO SUKOHARJO');
+
+    const salmanPartners = getReferralHospitalsForFktp('DR. SALMAN AL FARIS').map((h) => h.nama);
+    expect(salmanPartners).not.toContain('RSUD IR. SOEKARNO SUKOHARJO');
   });
 });

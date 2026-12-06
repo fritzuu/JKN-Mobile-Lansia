@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  BellRing,
   CheckCircle2,
   Contrast,
   Eye,
@@ -13,6 +14,7 @@ import {
 import type {
   AccessibilityPreset,
   ElderPrefs,
+  HapticStrength,
   TextScale,
 } from '../../schemas/jknSchemas.ts';
 import { AccessibleButton } from './AccessibleButton.tsx';
@@ -29,7 +31,9 @@ interface ElderSettingsSheetProps {
   onToggleReduceMotion: () => void;
   onToggleVoice: () => void;
   onToggleTactile: () => void;
+  onSetHapticStrength?: (strength: HapticStrength) => void;
   onSpeakGuide: () => void;
+  onTestQueueCall?: () => void;
 }
 
 const SPECIAL_PRESETS: readonly {
@@ -82,7 +86,9 @@ export function ElderSettingsSheet({
   onToggleReduceMotion,
   onToggleVoice,
   onToggleTactile,
+  onSetHapticStrength,
   onSpeakGuide,
+  onTestQueueCall,
 }: ElderSettingsSheetProps) {
   const [drawerTab, setDrawerTab] = useState<'kondisi' | 'manual'>('kondisi');
 
@@ -101,7 +107,8 @@ export function ElderSettingsSheet({
     prefs.warmAntiGlare ||
     prefs.highContrastBorders ||
     prefs.largeTouchSpacing ||
-    prefs.reduceMotion;
+    prefs.reduceMotion ||
+    prefs.hapticStrength !== 'lembut';
 
   return (
     <div
@@ -351,10 +358,10 @@ export function ElderSettingsSheet({
                   )}
                   <div className="min-w-0">
                     <span className={`block ${titleSize} font-extrabold text-[#0F172A] leading-snug`}>
-                      Suara Pembaca Layar
+                      Bacakan Layar Otomatis
                     </span>
                     <span className={`block ${descSize} text-[#334155] leading-snug mt-0.5`}>
-                      Bacakan isi menu secara otomatis
+                      Langsung membacakan panduan tiap buka layar (tombol Dengarkan selalu tersedia)
                     </span>
                   </div>
                 </div>
@@ -367,28 +374,67 @@ export function ElderSettingsSheet({
                 </span>
               </button>
 
-              <button
-                type="button"
-                onClick={onToggleTactile}
-                aria-pressed={prefs.tactileFeedback}
-                className="w-full min-h-[68px] rounded-2xl border-2 border-[#CBD5E1] bg-[#FFFFFF] p-4 flex items-center justify-between gap-3 cursor-pointer"
-              >
-                <div className="text-left min-w-0">
+              <div className="w-full rounded-2xl border-2 border-[#CBD5E1] bg-[#FFFFFF] p-4 space-y-3">
+                <div>
                   <span className={`block ${titleSize} font-extrabold text-[#0F172A] leading-snug`}>
-                    Bunyi Ketuk &amp; Getar
+                    Getar &amp; Bunyi Ketuk
                   </span>
                   <span className={`block ${descSize} text-[#334155] leading-snug mt-0.5`}>
-                    Tanda lembut setiap tombol tersentuh
+                    {prefs.hapticStrength === 'mati'
+                      ? 'Tanpa getar & bunyi ketuk. Bel panggilan antrean tetap berbunyi.'
+                      : prefs.hapticStrength === 'kuat'
+                        ? 'Getar tegas agar jelas terasa di jari yang kurang peka.'
+                        : 'Getar halus & nyaman untuk sehari-hari.'}
                   </span>
                 </div>
-                <span
-                  className={`px-3.5 py-2 rounded-xl font-extrabold text-[15px] shrink-0 ${
-                    prefs.tactileFeedback ? 'bg-[#03543F] text-white' : 'bg-[#E2E8F0] text-[#0F172A]'
-                  }`}
+                <div role="radiogroup" aria-label="Tingkat getar tombol" className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: 'mati', label: 'Mati' },
+                      { id: 'lembut', label: 'Lembut' },
+                      { id: 'kuat', label: 'Kuat' },
+                    ] as const
+                  ).map((item) => {
+                    const selected = prefs.hapticStrength === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => {
+                          if (onSetHapticStrength) {
+                            onSetHapticStrength(item.id);
+                          } else if (
+                            (item.id === 'mati' && prefs.tactileFeedback) ||
+                            (item.id !== 'mati' && !prefs.tactileFeedback)
+                          ) {
+                            onToggleTactile();
+                          }
+                        }}
+                        className={`min-h-[46px] rounded-xl border-2 font-extrabold text-[15px] cursor-pointer ${
+                          selected
+                            ? 'bg-[#03543F] text-white border-[#03543F]'
+                            : 'bg-[#F8FAFC] text-[#0F172A] border-[#CBD5E1] hover:bg-[#EFF6FF]'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {onTestQueueCall ? (
+                <AccessibleButton
+                  variant="secondary"
+                  size="lg"
+                  isEkstra={isEkstra}
+                  icon={<BellRing className="w-5 h-5 text-[#0A56B3]" />}
+                  onClick={onTestQueueCall}
                 >
-                  {prefs.tactileFeedback ? 'Aktif' : 'Mati'}
-                </span>
-              </button>
+                  Tes Bel Panggilan Antrean
+                </AccessibleButton>
+              ) : null}
             </div>
           )}
         </div>
