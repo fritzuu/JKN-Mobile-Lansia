@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'models/jkn_models.dart';
@@ -60,6 +61,8 @@ class _MobileJknLansiaAppState extends State<MobileJknLansiaApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       widget.controller.refreshNativeMedicationSync();
+    } else if (state == AppLifecycleState.paused) {
+      widget.controller.handleAppPaused();
     }
   }
 
@@ -144,7 +147,64 @@ class _MobileJknLansiaAppState extends State<MobileJknLansiaApp>
   }
 }
 
-class _MainGateOrShell extends StatelessWidget {
+@immutable
+class _ShellSnapshot {
+  const _ShellSnapshot({
+    required this.isAuthenticated,
+    required this.activeTab,
+    required this.subScreen,
+    required this.ticketInitialSubTab,
+    required this.helpInitialSubTab,
+    required this.canGoBack,
+    required this.visualKey,
+  });
+
+  factory _ShellSnapshot.fromController(JknController controller) {
+    final ElderPrefs prefs = controller.prefs;
+    return _ShellSnapshot(
+      isAuthenticated: prefs.isAuthenticated,
+      activeTab: controller.activeTab,
+      subScreen: controller.subScreen,
+      ticketInitialSubTab: controller.ticketInitialSubTab,
+      helpInitialSubTab: controller.helpInitialSubTab,
+      canGoBack: controller.canGoBack,
+      visualKey: JknVisualKey.fromPrefs(prefs),
+    );
+  }
+
+  final bool isAuthenticated;
+  final TabRoute activeTab;
+  final SubScreen subScreen;
+  final int ticketInitialSubTab;
+  final int helpInitialSubTab;
+  final bool canGoBack;
+  final JknVisualKey visualKey;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _ShellSnapshot &&
+        other.isAuthenticated == isAuthenticated &&
+        other.activeTab == activeTab &&
+        other.subScreen == subScreen &&
+        other.ticketInitialSubTab == ticketInitialSubTab &&
+        other.helpInitialSubTab == helpInitialSubTab &&
+        other.canGoBack == canGoBack &&
+        other.visualKey == visualKey;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+        isAuthenticated,
+        activeTab,
+        subScreen,
+        ticketInitialSubTab,
+        helpInitialSubTab,
+        canGoBack,
+        visualKey,
+      );
+}
+
+class _MainGateOrShell extends StatefulWidget {
   const _MainGateOrShell({
     required this.controller,
     required this.themeCache,
@@ -156,122 +216,170 @@ class _MainGateOrShell extends StatelessWidget {
   final VoidCallback onOpenRegister;
 
   @override
+  State<_MainGateOrShell> createState() => _MainGateOrShellState();
+}
+
+class _MainGateOrShellState extends State<_MainGateOrShell> {
+  late _ShellSnapshot _snapshot;
+
+  @override
+  void initState() {
+    super.initState();
+    _snapshot = _ShellSnapshot.fromController(widget.controller);
+    widget.controller.addListener(_onControllerChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _MainGateOrShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      _snapshot = _ShellSnapshot.fromController(widget.controller);
+      widget.controller.addListener(_onControllerChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    if (!mounted) return;
+    final _ShellSnapshot next = _ShellSnapshot.fromController(widget.controller);
+    if (next != _snapshot) {
+      setState(() => _snapshot = next);
+    }
+  }
+
+  Widget _buildActiveBody(JknPalette palette) {
+    final JknController controller = widget.controller;
+    final SubScreen sub = _snapshot.subScreen;
+    if (sub != SubScreen.none) {
+      return switch (sub) {
+        SubScreen.none => HomeScreen(controller: controller, palette: palette),
+        SubScreen.kartu => CardScreen(controller: controller, palette: palette),
+        SubScreen.daftarAntrean =>
+          QueueWizardScreen(controller: controller, palette: palette),
+        SubScreen.tiket => TicketScreen(
+            controller: controller,
+            palette: palette,
+            initialSubTab: _snapshot.ticketInitialSubTab,
+          ),
+        SubScreen.panduanSos => HelpSosScreen(
+            controller: controller,
+            palette: palette,
+            initialSubTab: _snapshot.helpInitialSubTab,
+          ),
+        SubScreen.lokasiKlinik => ClinicLocationsScreen(
+            controller: controller,
+            palette: palette,
+          ),
+      };
+    }
+    return switch (_snapshot.activeTab) {
+      TabRoute.beranda => HomeScreen(controller: controller, palette: palette),
+      TabRoute.menu => MenuLainnyaScreen(
+          controller: controller,
+          palette: palette,
+          onOpenRegister: widget.onOpenRegister,
+        ),
+      TabRoute.notifikasi =>
+        NotificationsScreen(controller: controller, palette: palette),
+      TabRoute.profil => ProfileScreen(
+          controller: controller,
+          palette: palette,
+          onOpenRegister: widget.onOpenRegister,
+        ),
+    };
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (BuildContext context, Widget? _) {
-        final (JknPalette palette, ThemeData _) =
-            themeCache.resolve(controller.prefs);
-        final bool authenticated = controller.prefs.isAuthenticated;
+    final JknController controller = widget.controller;
+    final (JknPalette palette, ThemeData _) =
+        widget.themeCache.resolve(controller.prefs);
 
-        if (!authenticated) {
-          return Scaffold(
-            backgroundColor: palette.background,
-            body: _withBannerOverlay(
-              palette: palette,
-              child: AuthScreen(
-                controller: controller,
-                palette: palette,
-                onOpenElderSettings: controller.openElderSettings,
-                onOpenRegister: onOpenRegister,
-              ),
-            ),
-          );
-        }
-
-        final SubScreen sub = controller.subScreen;
-        final bool inSubScreen = sub != SubScreen.none;
-        final bool showTopHeader = inSubScreen || controller.activeTab != TabRoute.beranda;
-
-        final String resolvedHeaderTitle = inSubScreen
-            ? switch (sub) {
-                SubScreen.kartu => 'Kartu Digital JKN',
-                SubScreen.daftarAntrean => 'Antrean Dokter',
-                SubScreen.tiket =>
-                  controller.ticketInitialSubTab == 1 ? 'Pengingat Obat' : 'Tiket & Obat',
-                SubScreen.panduanSos => 'Telepon Keluarga',
-                SubScreen.lokasiKlinik => 'Info Lokasi Klinik & RS',
-                SubScreen.none => 'Beranda',
-              }
-            : switch (controller.activeTab) {
-                TabRoute.menu => 'Menu Lainnya',
-                TabRoute.notifikasi => 'Notifikasi',
-                TabRoute.profil => 'Profil Peserta',
-                TabRoute.beranda => 'Beranda',
-              };
-
-        Widget bodyWidget;
-        if (inSubScreen) {
-          bodyWidget = switch (sub) {
-            SubScreen.none => HomeScreen(controller: controller, palette: palette),
-            SubScreen.kartu => CardScreen(controller: controller, palette: palette),
-            SubScreen.daftarAntrean =>
-              QueueWizardScreen(controller: controller, palette: palette),
-            SubScreen.tiket => TicketScreen(
-                controller: controller,
-                palette: palette,
-                initialSubTab: controller.ticketInitialSubTab,
-              ),
-            SubScreen.panduanSos => HelpSosScreen(
-                controller: controller,
-                palette: palette,
-                initialSubTab: controller.helpInitialSubTab,
-              ),
-            SubScreen.lokasiKlinik => ClinicLocationsScreen(
-                controller: controller,
-                palette: palette,
-              ),
-          };
-        } else {
-          bodyWidget = switch (controller.activeTab) {
-            TabRoute.beranda => HomeScreen(controller: controller, palette: palette),
-            TabRoute.menu => MenuLainnyaScreen(
-                controller: controller,
-                palette: palette,
-                onOpenRegister: onOpenRegister,
-              ),
-            TabRoute.notifikasi =>
-              NotificationsScreen(controller: controller, palette: palette),
-            TabRoute.profil => ProfileScreen(
-                controller: controller,
-                palette: palette,
-                onOpenRegister: onOpenRegister,
-              ),
-          };
-        }
-
-        return PopScope(
-          canPop:
-              !inSubScreen && controller.activeTab == TabRoute.beranda && !controller.canGoBack,
-          onPopInvokedWithResult: (bool didPop, _) {
-            if (!didPop && (inSubScreen || controller.activeTab != TabRoute.beranda)) {
-              controller.goBack();
-            }
-          },
-          child: Scaffold(
-            backgroundColor: palette.background,
-            body: _withBannerOverlay(
-              palette: palette,
-              child: Column(
-                children: <Widget>[
-                  if (showTopHeader)
-                    _ElderSubHeaderBar(
-                      title: resolvedHeaderTitle,
-                      palette: palette,
-                      onBack: controller.goBack,
-                      onHome: controller.goHome,
-                    ),
-                  Expanded(child: bodyWidget),
-                ],
-              ),
-            ),
-            bottomNavigationBar: _AdaptiveBottomNav(
+    if (!_snapshot.isAuthenticated) {
+      return Scaffold(
+        backgroundColor: palette.background,
+        body: _withBannerOverlay(
+          palette: palette,
+          child: ListenableBuilder(
+            listenable: controller,
+            builder: (_, _) => AuthScreen(
               controller: controller,
               palette: palette,
+              onOpenElderSettings: controller.openElderSettings,
+              onOpenRegister: widget.onOpenRegister,
             ),
           ),
-        );
+        ),
+      );
+    }
+
+    final SubScreen sub = _snapshot.subScreen;
+    final bool inSubScreen = sub != SubScreen.none;
+    final bool showTopHeader =
+        inSubScreen || _snapshot.activeTab != TabRoute.beranda;
+
+    final String resolvedHeaderTitle = inSubScreen
+        ? switch (sub) {
+            SubScreen.kartu => 'Kartu Digital JKN',
+            SubScreen.daftarAntrean => 'Antrean Dokter',
+            SubScreen.tiket => _snapshot.ticketInitialSubTab == 1
+                ? 'Pengingat Obat'
+                : 'Tiket & Obat',
+            SubScreen.panduanSos => 'Telepon Keluarga',
+            SubScreen.lokasiKlinik => 'Info Lokasi Klinik & RS',
+            SubScreen.none => 'Beranda',
+          }
+        : switch (_snapshot.activeTab) {
+            TabRoute.menu => 'Menu Lainnya',
+            TabRoute.notifikasi => 'Notifikasi',
+            TabRoute.profil => 'Profil Peserta',
+            TabRoute.beranda => 'Beranda',
+          };
+
+    return PopScope(
+      canPop: !inSubScreen &&
+          _snapshot.activeTab == TabRoute.beranda &&
+          !_snapshot.canGoBack,
+      onPopInvokedWithResult: (bool didPop, _) {
+        if (!didPop && (inSubScreen || _snapshot.activeTab != TabRoute.beranda)) {
+          controller.goBack();
+        }
       },
+      child: Scaffold(
+        backgroundColor: palette.background,
+        body: _withBannerOverlay(
+          palette: palette,
+          child: Column(
+            children: <Widget>[
+              if (showTopHeader)
+                _ElderSubHeaderBar(
+                  title: resolvedHeaderTitle,
+                  palette: palette,
+                  speakingNotifier: controller.speakingNotifier,
+                  onBack: controller.goBack,
+                  onHome: controller.goHome,
+                  onToggleVoice: controller.toggleCurrentScreenVoice,
+                ),
+              Expanded(
+                child: ListenableBuilder(
+                  listenable: controller,
+                  builder: (_, _) => _buildActiveBody(palette),
+                ),
+              ),
+            ],
+          ),
+        ),
+        bottomNavigationBar: _AdaptiveBottomNav(
+          controller: controller,
+          palette: palette,
+        ),
+      ),
     );
   }
 
@@ -279,6 +387,7 @@ class _MainGateOrShell extends StatelessWidget {
     required JknPalette palette,
     required Widget child,
   }) {
+    final JknController controller = widget.controller;
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
@@ -311,14 +420,18 @@ class _ElderSubHeaderBar extends StatelessWidget {
   const _ElderSubHeaderBar({
     required this.title,
     required this.palette,
+    required this.speakingNotifier,
     required this.onBack,
     required this.onHome,
+    required this.onToggleVoice,
   });
 
   final String title;
   final JknPalette palette;
+  final ValueListenable<bool> speakingNotifier;
   final VoidCallback onBack;
   final VoidCallback onHome;
+  final VoidCallback onToggleVoice;
 
   @override
   Widget build(BuildContext context) {
@@ -363,12 +476,36 @@ class _ElderSubHeaderBar extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: palette.sectionTitleStyle,
+              const SizedBox(height: 6),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: palette.sectionTitleStyle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: speakingNotifier,
+                    builder: (_, bool speaking, _) {
+                      return ElderCompactButton(
+                        key: const Key('subscreen-voice-button'),
+                        label: speaking ? 'Hentikan' : 'Dengarkan',
+                        icon: speaking
+                            ? Icons.stop_circle_rounded
+                            : Icons.volume_up_rounded,
+                        palette: palette,
+                        tone: speaking
+                            ? ElderCompactTone.amberSoft
+                            : ElderCompactTone.primarySoft,
+                        onPressed: onToggleVoice,
+                      );
+                    },
+                  ),
+                ],
               ),
             ],
           ),
@@ -455,7 +592,7 @@ class _OverlayStatusBanner extends StatelessWidget {
 
 /// Adaptive 4-Tab Bottom Navigation Bar:
 /// Expands into a spacious 2x2 grid in Jumbo or narrow Ekstra views so 16sp+ labels never clip.
-class _AdaptiveBottomNav extends StatelessWidget {
+class _AdaptiveBottomNav extends StatefulWidget {
   const _AdaptiveBottomNav({
     required this.controller,
     required this.palette,
@@ -465,10 +602,66 @@ class _AdaptiveBottomNav extends StatelessWidget {
   final JknPalette palette;
 
   @override
+  State<_AdaptiveBottomNav> createState() => _AdaptiveBottomNavState();
+}
+
+class _AdaptiveBottomNavState extends State<_AdaptiveBottomNav> {
+  late int _unreadCount;
+  late TabRoute _currentTab;
+  late bool _inSubScreen;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncSnapshot();
+    widget.controller.addListener(_onControllerChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _AdaptiveBottomNav oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      _syncSnapshot();
+      widget.controller.addListener(_onControllerChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
+  void _syncSnapshot() {
+    _unreadCount = widget.controller.unreadNotificationCount;
+    _currentTab = widget.controller.activeTab;
+    _inSubScreen = widget.controller.subScreen != SubScreen.none;
+  }
+
+  void _onControllerChanged() {
+    if (!mounted) return;
+    final int nextUnread = widget.controller.unreadNotificationCount;
+    final TabRoute nextTab = widget.controller.activeTab;
+    final bool nextSub = widget.controller.subScreen != SubScreen.none;
+    if (nextUnread != _unreadCount ||
+        nextTab != _currentTab ||
+        nextSub != _inSubScreen) {
+      setState(() {
+        _unreadCount = nextUnread;
+        _currentTab = nextTab;
+        _inSubScreen = nextSub;
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final int unread = controller.unreadNotificationCount;
-    final TabRoute currentTab = controller.activeTab;
-    final bool inSubScreen = controller.subScreen != SubScreen.none;
+    final JknController controller = widget.controller;
+    final JknPalette palette = widget.palette;
+    final int unread = _unreadCount;
+    final TabRoute currentTab = _currentTab;
+    final bool inSubScreen = _inSubScreen;
     final double width = MediaQuery.sizeOf(context).width;
     final bool useGrid = palette.isJumbo || (palette.isEkstra && width < 400);
 
@@ -500,80 +693,82 @@ class _AdaptiveBottomNav extends StatelessWidget {
       ),
     ];
 
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.surface,
-        border: Border(top: BorderSide(color: palette.border, width: palette.borderWidth)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          child: useGrid
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: _NavButton(
-                            spec: items[0],
-                            selected: !inSubScreen && currentTab == items[0].tab,
-                            palette: palette,
-                            onTap: () => controller.selectTab(items[0].tab),
+    return RepaintBoundary(
+      child: Container(
+        decoration: BoxDecoration(
+          color: palette.surface,
+          border: Border(top: BorderSide(color: palette.border, width: palette.borderWidth)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            child: useGrid
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: _NavButton(
+                              spec: items[0],
+                              selected: !inSubScreen && currentTab == items[0].tab,
+                              palette: palette,
+                              onTap: () => controller.selectTab(items[0].tab),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _NavButton(
-                            spec: items[1],
-                            selected: !inSubScreen && currentTab == items[1].tab,
-                            palette: palette,
-                            onTap: () => controller.selectTab(items[1].tab),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _NavButton(
+                              spec: items[1],
+                              selected: !inSubScreen && currentTab == items[1].tab,
+                              palette: palette,
+                              onTap: () => controller.selectTab(items[1].tab),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: _NavButton(
-                            spec: items[2],
-                            selected: !inSubScreen && currentTab == items[2].tab,
-                            palette: palette,
-                            onTap: () => controller.selectTab(items[2].tab),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _NavButton(
-                            spec: items[3],
-                            selected: !inSubScreen && currentTab == items[3].tab,
-                            palette: palette,
-                            onTap: () => controller.selectTab(items[3].tab),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                )
-              : Row(
-                  children: List<Widget>.generate(items.length, (int i) {
-                    final _NavSpec spec = items[i];
-                    return Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(right: i == items.length - 1 ? 0 : 4),
-                        child: _NavButton(
-                          spec: spec,
-                          selected: !inSubScreen && currentTab == spec.tab,
-                          palette: palette,
-                          onTap: () => controller.selectTab(spec.tab),
-                        ),
+                        ],
                       ),
-                    );
-                  }),
-                ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: _NavButton(
+                              spec: items[2],
+                              selected: !inSubScreen && currentTab == items[2].tab,
+                              palette: palette,
+                              onTap: () => controller.selectTab(items[2].tab),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _NavButton(
+                              spec: items[3],
+                              selected: !inSubScreen && currentTab == items[3].tab,
+                              palette: palette,
+                              onTap: () => controller.selectTab(items[3].tab),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: List<Widget>.generate(items.length, (int i) {
+                      final _NavSpec spec = items[i];
+                      return Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(right: i == items.length - 1 ? 0 : 4),
+                          child: _NavButton(
+                            spec: spec,
+                            selected: !inSubScreen && currentTab == spec.tab,
+                            palette: palette,
+                            onTap: () => controller.selectTab(spec.tab),
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+          ),
         ),
       ),
     );

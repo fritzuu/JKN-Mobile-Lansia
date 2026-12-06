@@ -45,32 +45,6 @@ class _ClinicLocationsScreenState extends State<ClinicLocationsScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
       children: <Widget>[
-        ElderCompactButton(
-          key: const Key('clinic-speak-all-button'),
-          label: widget.controller.isSpeaking
-              ? 'Hentikan Suara'
-              : 'Bacakan Lokasi Klinik Utama',
-          icon: widget.controller.isSpeaking
-              ? Icons.stop_circle_rounded
-              : Icons.volume_up_rounded,
-          palette: palette,
-          fullWidth: true,
-          tone: widget.controller.isSpeaking
-              ? ElderCompactTone.amberSoft
-              : ElderCompactTone.primarySoft,
-          onPressed: () {
-            if (widget.controller.isSpeaking) {
-              widget.controller.stopVoice();
-              return;
-            }
-            final ClinicLocationInfo primary = allLocations.first;
-            widget.controller.speak(
-              'Klinik utama Anda adalah ${primary.nama}, patokan ${primary.patokan}, alamat ${primary.alamatLengkap}. Jam buka ${primary.jamPraktik}.',
-            );
-          },
-        ),
-        SizedBox(height: palette.itemSpacing + 4),
-
         ElderSegmentedTabs<int>(
           selectedValue: _filterTab,
           palette: palette,

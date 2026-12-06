@@ -5,6 +5,7 @@ import '../state/jkn_controller.dart';
 import '../theme/jkn_theme.dart';
 import '../widgets/elder_nav_row.dart';
 import '../widgets/elder_section_card.dart';
+import '../widgets/queue_type_selector.dart';
 
 class _MenuFeatureItem {
   const _MenuFeatureItem({
@@ -96,13 +97,13 @@ class _MenuLainnyaScreenState extends State<MenuLainnyaScreen> {
         onTap: () => controller.openSubScreen(SubScreen.lokasiKlinik),
       ),
       _MenuFeatureItem(
-        title: 'Antrean Dokter (Klinik & RS)',
-        subtitle: 'Ambil nomor antrean periksa',
-        keywords: 'antre dokter daftar periksa poli',
+        title: 'Antrean Online (Ambil Antrean)',
+        subtitle: 'Faskes 1, Rujukan RS & Kantor Cabang',
+        keywords: 'antre dokter daftar periksa poli rujukan faskes kantor cabang',
         icon: Icons.local_hospital_rounded,
         iconBg: const Color(0xFFE0F2FE),
         iconColor: palette.primaryBlue,
-        onTap: () => controller.openSubScreen(SubScreen.daftarAntrean),
+        onTap: () => showQueueTypeSheet(context, controller, palette),
       ),
       _MenuFeatureItem(
         title: 'Kartu Digital JKN & Klinik Utama',

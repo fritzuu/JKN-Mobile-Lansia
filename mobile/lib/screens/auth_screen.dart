@@ -151,7 +151,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             Text('Masukkan 6 Angka PIN', style: palette.cardTitleStyle),
                             ElderCompactButton(
                               key: const Key('pin-fill-demo-button'),
-                              label: 'Contoh PIN (Simulasi)',
+                              label: 'Isi Contoh PIN',
                               icon: Icons.auto_fix_high_rounded,
                               palette: palette,
                               tone: ElderCompactTone.primarySoft,

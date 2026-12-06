@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_jkn_lansia/app.dart';
 import 'package:mobile_jkn_lansia/data/mock_patient_data.dart';
 import 'package:mobile_jkn_lansia/models/jkn_models.dart';
+import 'package:mobile_jkn_lansia/services/faskes_sync_service.dart';
 import 'package:mobile_jkn_lansia/services/medication_alarm_service.dart';
 import 'package:mobile_jkn_lansia/services/storage_service.dart';
 import 'package:mobile_jkn_lansia/services/tactile_service.dart';
@@ -211,19 +212,31 @@ void main() {
     await tapVisible(tester, find.byKey(const Key('switch-profile-pasien-istri')));
     expect(controller.patient.nama, 'SITI RAHAYU');
 
-    // Return to Beranda & open Queue Wizard
+    // Return to Beranda & open Queue Type Selector sheet -> choose Klinik Saya (FKTP)
     await tapVisible(tester, find.byKey(const Key('nav-tab-beranda')));
     await tapVisible(tester, find.byKey(const Key('home-card-antrean')));
+    expect(find.text('Mau Urus Antrean Ke Mana?'), findsOneWidget);
+    await tapVisible(tester, find.byKey(const Key('queue-type-fktp')));
 
-    // Open WideDatePicker & navigate week forward
+    // Auto-filled Klinik & Smart Default appear on 1 screen, detailed WIB jam visible, WideDatePicker works
+    expect(find.byKey(const Key('fktp-autofill-name')), findsOneWidget);
+    expect(find.byKey(const Key('fktp-poli-0')), findsNothing);
+    await tapVisible(tester, find.byKey(const Key('fktp-toggle-customize-button')));
+    expect(find.byKey(const Key('fktp-poli-0')), findsOneWidget);
+    await tapVisible(tester, find.byKey(const Key('fktp-toggle-customize-button')));
+
+    expect(find.byKey(const Key('fktp-schedule-0')), findsOneWidget);
+    expect(find.textContaining('08:00 - 11:30 WIB'), findsOneWidget);
+
     await tapVisible(tester, find.byKey(const Key('open-wide-date-picker-button')));
     await tapVisible(tester, find.byKey(const Key('date-next-week')));
     expect(find.textContaining('Minggu Depan ('), findsOneWidget);
+    await tapVisible(tester, find.text('Pilihan Cepat'));
 
-    await tapVisible(tester, find.byKey(const Key('queue-next-step-button')));
-    await tapVisible(tester, find.byKey(const Key('queue-confirm-submit-button')));
+    await tapVisible(tester, find.byKey(const Key('fktp-save-queue-button')));
 
     expect(controller.activeTicket, isNotNull);
+    expect(controller.activeTicket!.jenis, FacilityType.fktp);
     expect(find.byKey(const Key('active-ticket-number')), findsOneWidget);
 
     // Safe Cancel ConfirmDialog
@@ -632,6 +645,180 @@ void main() {
     await controller.setTextScale(TextScale.ekstra);
     await tester.pumpAndSettle();
     expect(themeCache.themeBuildCount, 2);
+
+    await finishTest(tester, controller);
+  });
+
+  test('validateFktpComplaint rejects referral-only requests and accepts real symptoms', () {
+    expect(validateFktpComplaint('Minta surat rujukan').isValid, isFalse);
+    expect(validateFktpComplaint('surat rujukan ke rs').isValid, isFalse);
+    expect(validateFktpComplaint('Perpanjang rujukan saja').isValid, isFalse);
+    expect(validateFktpComplaint('').isValid, isFalse);
+    expect(validateFktpComplaint('Tremor, tangan kiri lemah').isValid, isTrue);
+    expect(validateFktpComplaint('Sakit perut dan pusing sejak kemarin').isValid, isTrue);
+
+    expect(
+      getReferralHospitalsForFktp('PUSKESMAS BAKI').map((ReferralHospitalOption h) => h.nama),
+      contains('RSUD IR. SOEKARNO SUKOHARJO'),
+    );
+    expect(
+      getReferralHospitalsForFktp('DR. SALMAN AL FARIS').map((ReferralHospitalOption h) => h.nama),
+      isNot(contains('RSUD IR. SOEKARNO SUKOHARJO')),
+    );
+  });
+
+  testWidgets(
+      'Tiered Referral E2E: FKRTL locked until FKTP referral, complaint validation, 3-month referral, FKRTL booking & Kontrol Ulang',
+      (WidgetTester tester) async {
+    final JknController controller = await createTestController(authenticated: true);
+    await pumpJknApp(tester, controller);
+
+    // 1. Open Pilih Jenis Antrean -> FKRTL is locked without referral
+    await tapVisible(tester, find.byKey(const Key('home-card-antrean')));
+    expect(find.byKey(const Key('queue-type-fktp')), findsOneWidget);
+    expect(find.byKey(const Key('queue-type-fkrtl')), findsOneWidget);
+    expect(find.byKey(const Key('queue-type-kantor-cabang')), findsOneWidget);
+
+    await tapVisible(tester, find.byKey(const Key('queue-type-fkrtl')));
+    expect(find.byKey(const Key('referral-lock-warning')), findsOneWidget);
+    await tapVisible(tester, find.byKey(const Key('referral-lock-go-fktp')));
+
+    // 2. In FKTP Smart Default 1-screen form: reject "Minta surat rujukan", then accept real complaint
+    await tester.enterText(
+      find.byKey(const Key('fktp-complaint-input')),
+      'Minta surat rujukan saja',
+    );
+    await tapVisible(tester, find.byKey(const Key('fktp-save-queue-button')));
+    expect(find.byKey(const Key('fktp-complaint-error')), findsOneWidget);
+    expect(controller.activeTicket, isNull);
+
+    await tester.enterText(
+      find.byKey(const Key('fktp-complaint-input')),
+      'Tangan kiri terasa lemah dan tremor',
+    );
+    await tapVisible(tester, find.byKey(const Key('fktp-save-queue-button')));
+    expect(controller.activeTicket, isNotNull);
+    expect(controller.activeTicket!.jenis, FacilityType.fktp);
+
+    // Clear overlay banner if present
+    if (find.byKey(const Key('app-overlay-banner')).evaluate().isNotEmpty) {
+      await tapVisible(tester, find.text('Tutup'));
+    }
+
+    // Patient ticket screen stays passive without manual advance/call simulation buttons
+    expect(find.byKey(const Key('ticket-passive-status-card')), findsOneWidget);
+    expect(find.byKey(const Key('ticket-advance-status-button')), findsNothing);
+    expect(find.byKey(const Key('fktp-doctor-outcome-panel')), findsNothing);
+
+    // Simulate clinic calling the queue -> passive TicketScreen updates to Dipanggil automatically
+    await controller.advanceQueueStep();
+    await controller.advanceQueueStep();
+    await tester.pumpAndSettle();
+    expect(find.text('Giliran Anda Sekarang!'), findsOneWidget);
+
+    // Enable offline doctor simulation mode via controller (or collapsed Profile drawer) for standalone test
+    await controller.setOfflineDoctorSim(true);
+    await tester.pumpAndSettle();
+
+    // 3. Issue referral from FKTP doctor outcome (RS restricted to DR. SALMAN AL FARIS partners, 3-month validity)
+    expect(find.byKey(const Key('fktp-doctor-outcome-panel')), findsOneWidget);
+    expect(find.byKey(const Key('referral-rs-rs-oen-solo-baru')), findsOneWidget);
+    expect(find.byKey(const Key('referral-rs-rsud-sukoharjo')), findsNothing);
+
+    await tapVisible(tester, find.byKey(const Key('fktp-issue-referral-button')));
+    expect(controller.activeTicket, isNull);
+    expect(controller.activeReferral, isNotNull);
+    expect(controller.activeReferral!.rumahSakitTujuan, 'RS DR. OEN SOLO BARU');
+    expect(controller.activeReferral!.remainingDaysAt(DateTime.now()), greaterThanOrEqualTo(89));
+    expect(find.byKey(const Key('ticket-active-referral-card')), findsOneWidget);
+
+    if (find.byKey(const Key('app-overlay-banner')).evaluate().isNotEmpty) {
+      await tapVisible(tester, find.text('Tutup'));
+    }
+
+    // 4. Now book FKRTL using auto-populated referral (1-screen Smart Default + detailed jam)
+    await tapVisible(tester, find.byKey(const Key('ticket-book-referral-button')));
+    expect(find.byKey(const Key('fkrtl-referral-auto-card')), findsOneWidget);
+    await tapVisible(tester, find.byKey(const Key('fkrtl-save-queue-button')));
+    expect(controller.activeTicket, isNotNull);
+    expect(controller.activeTicket!.jenis, FacilityType.fkrtl);
+
+    if (find.byKey(const Key('app-overlay-banner')).evaluate().isNotEmpty) {
+      await tapVisible(tester, find.text('Tutup'));
+    }
+
+    // 5. Post-FKRTL: schedule Kontrol Ulang and verify it automatically surfaces
+    expect(find.byKey(const Key('fkrtl-doctor-outcome-panel')), findsOneWidget);
+    await tapVisible(tester, find.byKey(const Key('fkrtl-save-followup-button')));
+    expect(controller.activeTicket, isNull);
+    expect(controller.activeFollowUp, isNotNull);
+    expect(find.byKey(const Key('ticket-followup-schedule-card')), findsOneWidget);
+
+    if (find.byKey(const Key('app-overlay-banner')).evaluate().isNotEmpty) {
+      await tapVisible(tester, find.text('Tutup'));
+    }
+
+    // Re-book follow-up directly from auto-surfaced card -> close with "Tidak Perlu Kontrol"
+    await tapVisible(tester, find.byKey(const Key('ticket-book-followup-button')));
+    expect(find.byKey(const Key('fkrtl-followup-banner')), findsOneWidget);
+    await tapVisible(tester, find.byKey(const Key('fkrtl-save-queue-button')));
+    expect(controller.activeTicket, isNotNull);
+    if (find.byKey(const Key('app-overlay-banner')).evaluate().isNotEmpty) {
+      await tapVisible(tester, find.text('Tutup'));
+    }
+
+    await tapVisible(tester, find.byKey(const Key('fkrtl-outcome-done-tab')));
+    await tapVisible(tester, find.byKey(const Key('fkrtl-complete-no-followup-button')));
+    expect(controller.activeTicket, isNull);
+    expect(controller.activeFollowUp, isNull);
+    expect(controller.activeReferral, isNull);
+
+    await finishTest(tester, controller);
+  });
+
+  testWidgets('Kantor Cabang queue booking and Profile real-time Faskes sync settings work',
+      (WidgetTester tester) async {
+    final JknController controller = await createTestController(authenticated: true);
+    await pumpJknApp(tester, controller);
+
+    // Book Kantor BPJS (1-screen Smart Default + detailed jam)
+    await tapVisible(tester, find.byKey(const Key('home-card-antrean')));
+    await tapVisible(tester, find.byKey(const Key('queue-type-kantor-cabang')));
+    await tapVisible(tester, find.byKey(const Key('branch-save-queue-button')));
+    expect(controller.activeTicket?.jenis, FacilityType.kantorCabang);
+    if (find.byKey(const Key('app-overlay-banner')).evaluate().isNotEmpty) {
+      await tapVisible(tester, find.text('Tutup'));
+    }
+    await controller.setOfflineDoctorSim(true);
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.byKey(const Key('branch-complete-button')));
+    expect(controller.activeTicket, isNull);
+
+    // Technical sync settings in Profile are collapsed by default so elders are not overwhelmed
+    await tapVisible(tester, find.byKey(const Key('nav-tab-profil')));
+    expect(find.byKey(const Key('faskes-sync-url-input')), findsNothing);
+    await tapVisible(tester, find.byKey(const Key('profile-demo-settings-toggle')));
+    await tapVisible(tester, find.byKey(const Key('faskes-sync-url-input')));
+    await tester.enterText(
+      find.byKey(const Key('faskes-sync-url-input')),
+      '192.168.101.9:5173/',
+    );
+    await tapVisible(tester, find.byKey(const Key('faskes-sync-connect-button')));
+    expect(controller.prefs.syncServerUrl, 'http://192.168.101.9:5173');
+
+    final FaskesSyncService sync = FaskesSyncService(enabledPlatformCalls: false);
+    expect(sync.normalizeUrl(' 192.168.1.10:5173/ '), 'http://192.168.1.10:5173');
+    final SyncSnapshot parsed = SyncSnapshot.fromJson(<String, dynamic>{
+      'version': 3,
+      'activeTicket': null,
+      'referrals': <dynamic>[],
+      'followUpSchedules': <dynamic>[],
+      'visitHistory': <dynamic>[],
+      'lastEventMessage': 'Rujukan diterbitkan',
+    });
+    expect(parsed.version, 3);
+    expect(parsed.lastEventMessage, 'Rujukan diterbitkan');
+    sync.dispose();
 
     await finishTest(tester, controller);
   });

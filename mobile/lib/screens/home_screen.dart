@@ -6,6 +6,7 @@ import '../theme/jkn_theme.dart';
 import '../widgets/elder_nav_row.dart';
 import '../widgets/elder_section_card.dart';
 import '../widgets/jkn_hero_header.dart';
+import '../widgets/queue_type_selector.dart';
 import '../widgets/status_badge.dart';
 
 /// Home Dashboard strictly preserving 4 core cards for low cognitive load:
@@ -28,6 +29,8 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final Patient patient = controller.patient;
     final QueueTicket? activeTicket = controller.activeTicket;
+    final ReferralRecord? activeReferral = controller.activeReferral;
+    final FollowUpSchedule? activeFollowUp = controller.activeFollowUp;
     final int pendingMeds = controller.pendingMedicationCount;
 
     final double dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 3.0);
@@ -38,24 +41,13 @@ class HomeScreen extends StatelessWidget {
       builder: (_, bool speaking, _) {
         return ElderCompactButton(
           key: const Key('home-speak-summary-button'),
-          label: speaking ? 'Hentikan Suara' : 'Bacakan',
+          label: speaking ? 'Hentikan Suara' : 'Dengarkan',
           icon: speaking ? Icons.stop_circle_rounded : Icons.volume_up_rounded,
           palette: palette,
           tone: speaking
               ? ElderCompactTone.amberSoft
               : ElderCompactTone.primarySoft,
-          onPressed: () {
-            if (speaking) {
-              controller.stopVoice();
-              return;
-            }
-            final String ticketInfo = activeTicket == null
-                ? 'Saat ini belum ada tiket antrean aktif.'
-                : 'Anda memiliki tiket antrean nomor ${activeTicket.nomorAntrean} di ${activeTicket.namaFasilitas}.';
-            controller.speak(
-              'Halo ${patient.sapaan}. Pilih Kartu Digital JKN, Antrean Dokter, Pengingat Obat, atau Telepon Keluarga. $ticketInfo',
-            );
-          },
+          onPressed: controller.toggleCurrentScreenVoice,
         );
       },
     );
@@ -173,9 +165,13 @@ class HomeScreen extends StatelessWidget {
                 color: activeTicket != null ? activeTicketBg : palette.surface,
                 borderRadius: BorderRadius.circular(palette.cardRadius),
                 child: InkWell(
-                  onTap: () => controller.openSubScreen(
-                    activeTicket != null ? SubScreen.tiket : SubScreen.daftarAntrean,
-                  ),
+                  onTap: () {
+                    if (activeTicket != null) {
+                      controller.openSubScreen(SubScreen.tiket);
+                    } else {
+                      showQueueTypeSheet(context, controller, palette);
+                    }
+                  },
                   borderRadius: BorderRadius.circular(palette.cardRadius),
                   child: Container(
                     padding: palette.cardPadding,
@@ -232,9 +228,21 @@ class HomeScreen extends StatelessWidget {
                                   style: palette.bodyStyle(16),
                                 ),
                               ] else ...<Widget>[
-                                Text('Antrean Dokter', style: palette.titleStyle(19)),
+                                Text('Antrean Online', style: palette.titleStyle(19)),
                                 const SizedBox(height: 2),
-                                Text('Daftar periksa cepat', style: palette.mutedStyle(16)),
+                                Text(
+                                  activeFollowUp != null
+                                      ? 'Kontrol Ulang: ${activeFollowUp.tanggalKontrolLabel}'
+                                      : activeReferral != null
+                                          ? 'Rujukan Aktif ke ${activeReferral.rumahSakitTujuan}'
+                                          : 'Klinik Saya, Rumah Sakit, atau Kantor BPJS',
+                                  style: activeFollowUp != null || activeReferral != null
+                                      ? palette.bodyStyle(15).copyWith(
+                                            fontWeight: FontWeight.w800,
+                                            color: palette.emerald,
+                                          )
+                                      : palette.mutedStyle(15),
+                                ),
                               ],
                             ],
                           ),

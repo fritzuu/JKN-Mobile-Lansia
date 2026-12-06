@@ -32,8 +32,9 @@ class JknHeroHeader extends StatelessWidget {
     final int logoCachePx = (32 * dpr).round();
     final int waveCachePx = (MediaQuery.sizeOf(context).width * dpr).round().clamp(320, 960);
 
-    return Stack(
-      children: <Widget>[
+    return RepaintBoundary(
+      child: Stack(
+        children: <Widget>[
         Positioned.fill(
           child: Image.asset(
             'assets/images/hero-wave-bg.jpg',
@@ -223,6 +224,7 @@ class JknHeroHeader extends StatelessWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }

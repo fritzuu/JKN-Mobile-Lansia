@@ -350,29 +350,6 @@ class _CardScreenState extends State<CardScreen> {
         ),
         SizedBox(height: palette.itemSpacing),
         AccessibleButton(
-          key: const Key('card-speak-button'),
-          label: widget.controller.isSpeaking
-              ? 'Hentikan Suara Pembaca'
-              : 'Bacakan Data Kartu',
-          icon: widget.controller.isSpeaking
-              ? Icons.stop_circle_rounded
-              : Icons.volume_up_rounded,
-          palette: palette,
-          variant: widget.controller.isSpeaking
-              ? AccessibleButtonVariant.amber
-              : AccessibleButtonVariant.secondary,
-          onPressed: () {
-            if (widget.controller.isSpeaking) {
-              widget.controller.stopVoice();
-            } else {
-              widget.controller.speak(
-                'Kartu Indonesia Sehat atas nama ${member.nama}, nomor kartu ${member.nomorKartu}, Klinik Utama ${member.faskesPertama}.',
-              );
-            }
-          },
-        ),
-        SizedBox(height: palette.itemSpacing),
-        AccessibleButton(
           label: 'Salin Nomor Kartu BPJS',
           icon: Icons.copy_rounded,
           palette: palette,

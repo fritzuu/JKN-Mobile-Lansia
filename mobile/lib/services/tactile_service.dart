@@ -1,37 +1,71 @@
 import 'package:flutter/services.dart';
 
-/// Feedback modes triggered on interactive controls for elderly users.
-enum TactileFeedbackKind { tap, confirm, warning }
+import '../models/jkn_models.dart';
 
-/// Provides gentle physical vibration and system audio click feedback
-/// to reassure elderly users—especially those with hand tremor or low vision.
+/// Feedback modes triggered on interactive controls and clinical events for elderly users.
+enum TactileFeedbackKind { tap, confirm, warning, queueCall, referralReady }
+
+/// Provides calibrated haptic vibration (`Mati`/`Lembut`/`Kuat`) and warm chime
+/// feedback tailored for elderly users with reduced tactile sensitivity or tremor.
 class TactileService {
   TactileService({this.enabledPlatformCalls = true});
+
+  static const MethodChannel _soundChannel = MethodChannel(
+    'com.imkjkn.mobile_jkn_lansia/elder_sound',
+  );
 
   final bool enabledPlatformCalls;
   int feedbackCount = 0;
   TactileFeedbackKind? lastKind;
+  HapticStrength? lastStrength;
 
-  /// Plays tactile and subtle audio feedback when enabled by [isEnabled].
+  /// Plays tactile and semantic chime feedback respecting [isEnabled] and [strength].
   Future<void> trigger({
     required bool isEnabled,
     TactileFeedbackKind kind = TactileFeedbackKind.tap,
+    HapticStrength strength = HapticStrength.lembut,
   }) async {
-    if (!isEnabled) return;
+    final bool isClinicalAlert = kind == TactileFeedbackKind.queueCall ||
+        kind == TactileFeedbackKind.referralReady;
+    final bool shouldPlaySound = isEnabled || isClinicalAlert;
+    final HapticStrength effectiveStrength =
+        isEnabled ? strength : HapticStrength.mati;
+
+    if (!shouldPlaySound && effectiveStrength == HapticStrength.mati) return;
     feedbackCount += 1;
     lastKind = kind;
+    lastStrength = effectiveStrength;
     if (!enabledPlatformCalls) return;
 
     try {
-      switch (kind) {
-        case TactileFeedbackKind.tap:
-          await HapticFeedback.selectionClick();
-        case TactileFeedbackKind.confirm:
-          await HapticFeedback.mediumImpact();
-        case TactileFeedbackKind.warning:
-          await HapticFeedback.heavyImpact();
+      try {
+        await _soundChannel.invokeMethod<void>(
+          'playCue',
+          <String, dynamic>{
+            'kind': kind.name,
+            'strength': effectiveStrength.name,
+            'playSound': shouldPlaySound,
+          },
+        );
+      } on MissingPluginException {
+        if (effectiveStrength != HapticStrength.mati) {
+          switch (kind) {
+            case TactileFeedbackKind.tap:
+              await HapticFeedback.selectionClick();
+            case TactileFeedbackKind.confirm:
+              await HapticFeedback.mediumImpact();
+            case TactileFeedbackKind.warning:
+              await HapticFeedback.heavyImpact();
+            case TactileFeedbackKind.queueCall:
+              await HapticFeedback.heavyImpact();
+            case TactileFeedbackKind.referralReady:
+              await HapticFeedback.mediumImpact();
+          }
+        }
+        if (shouldPlaySound) {
+          await SystemSound.play(SystemSoundType.click);
+        }
       }
-      await SystemSound.play(SystemSoundType.click);
     } on MissingPluginException {
       // Ignore cleanly on headless widget tests or unsupported emulators.
     } on PlatformException {

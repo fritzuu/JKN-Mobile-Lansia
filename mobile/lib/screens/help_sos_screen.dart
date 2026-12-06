@@ -69,14 +69,7 @@ class _HelpSosScreenState extends State<HelpSosScreen> {
 
   void _selectSubTab(int next) {
     setState(() => _subTab = next);
-    if (widget.controller.prefs.autoVoice) {
-      final String label = switch (next) {
-        0 => 'Bagian Telepon Keluarga dan Darurat.',
-        1 => 'Bagian Cek Sehat Mandiri 4 pertanyaan.',
-        _ => 'Bagian Panduan penggunaan aplikasi.',
-      };
-      widget.controller.speak(label);
-    }
+    widget.controller.setHelpSubTab(next);
   }
 
   Future<void> _openContactSheet(

@@ -312,23 +312,18 @@ class _ElderSettingsSheetState extends State<ElderSettingsSheet> {
                         ),
                         SizedBox(height: palette.itemSpacing),
                         _ManualPillToggleCard(
-                          title: 'Suara Pembaca Layar',
-                          subtitle: 'Bacakan isi menu secara otomatis',
+                          title: 'Bacakan Layar Otomatis',
+                          subtitle:
+                              'Langsung membacakan panduan tiap buka layar (tombol Dengarkan selalu tersedia)',
                           active: prefs.autoVoice,
                           palette: palette,
-                          onTap: () => controller.updateElderToggles(
-                            autoVoice: !prefs.autoVoice,
-                          ),
+                          onTap: () => controller.setAutoVoice(!prefs.autoVoice),
                         ),
                         SizedBox(height: palette.itemSpacing),
-                        _ManualPillToggleCard(
-                          title: 'Bunyi Ketuk & Getar',
-                          subtitle: 'Getar halus & bunyi lembut saat tombol ditekan',
-                          active: prefs.tactileFeedback,
+                        _HapticStrengthCard(
+                          strength: prefs.hapticStrength,
                           palette: palette,
-                          onTap: () => controller.updateElderToggles(
-                            tactileFeedback: !prefs.tactileFeedback,
-                          ),
+                          onSelect: controller.setHapticStrength,
                         ),
                         SizedBox(height: palette.itemSpacing),
                         _ManualPillToggleCard(
@@ -341,6 +336,16 @@ class _ElderSettingsSheetState extends State<ElderSettingsSheet> {
                           ),
                         ),
                       ],
+                      SizedBox(height: palette.itemSpacing + 4),
+                      ElderCompactButton(
+                        key: const Key('elder-test-call-chime-button'),
+                        label: 'Tes Bel Panggilan Antrean',
+                        icon: Icons.notifications_active_rounded,
+                        palette: palette,
+                        fullWidth: true,
+                        tone: ElderCompactTone.primarySoft,
+                        onPressed: controller.testQueueCallSound,
+                      ),
                       SizedBox(height: palette.sectionSpacing),
                       AccessibleButton(
                         key: const Key('elder-save-close-button'),
@@ -450,6 +455,109 @@ class _PresetCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _HapticStrengthCard extends StatelessWidget {
+  const _HapticStrengthCard({
+    required this.strength,
+    required this.palette,
+    required this.onSelect,
+  });
+
+  final HapticStrength strength;
+  final JknPalette palette;
+  final ValueChanged<HapticStrength> onSelect;
+
+  String get _subtitle => switch (strength) {
+        HapticStrength.mati =>
+          'Tanpa getar & bunyi ketuk. Bel panggilan antrean tetap berbunyi.',
+        HapticStrength.lembut => 'Getar halus & nyaman untuk sehari-hari.',
+        HapticStrength.kuat =>
+          'Getar tegas agar jelas terasa di jari yang kurang peka.',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('elder-haptic-strength-card'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(palette.controlRadius),
+        border: Border.all(
+          color: palette.border,
+          width: palette.borderWidth,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            'Getar & Bunyi Ketuk',
+            style: palette.bodyStyle(16).copyWith(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          Text(_subtitle, style: palette.mutedStyle(14)),
+          const SizedBox(height: 12),
+          Row(
+            children: <(HapticStrength, String, String)>[
+              (HapticStrength.mati, 'Mati', 'haptic-strength-mati'),
+              (HapticStrength.lembut, 'Lembut', 'haptic-strength-lembut'),
+              (HapticStrength.kuat, 'Kuat', 'haptic-strength-kuat'),
+            ].asMap().entries.map((MapEntry<int, (HapticStrength, String, String)> e) {
+              final (HapticStrength mode, String label, String keyName) = e.value;
+              final bool selected = strength == mode;
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(left: e.key == 0 ? 0 : 8),
+                  child: Material(
+                    key: Key(keyName),
+                    color: selected ? palette.emerald : palette.surfaceSoft,
+                    borderRadius: BorderRadius.circular(palette.controlRadius),
+                    child: InkWell(
+                      onTap: () => onSelect(mode),
+                      borderRadius: BorderRadius.circular(palette.controlRadius),
+                      child: Container(
+                        constraints: BoxConstraints(
+                          minHeight: palette.compactButtonHeight,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius:
+                              BorderRadius.circular(palette.controlRadius),
+                          border: Border.all(
+                            color: selected ? palette.emerald : palette.border,
+                            width: selected
+                                ? palette.activeBorderWidth
+                                : palette.borderWidth,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: palette.bodyStyle(15).copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: selected
+                                    ? Colors.white
+                                    : palette.textPrimary,
+                              ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
       ),
     );
   }

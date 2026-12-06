@@ -10,7 +10,9 @@ class StorageService {
 
   final SharedPreferences? _prefs;
   final Map<String, String> _memoryFallback = <String, String>{};
+  final Map<String, String> _lastWrittenJson = <String, String>{};
 
+  static const int maxStoredVisitHistory = 50;
   static const String _prefsKey = 'jkn_lansia_prefs_v3';
   static const String _ticketKey = 'jkn_lansia_ticket_v2';
   static const String _accountKey = 'jkn_lansia_account_v1';
@@ -27,14 +29,23 @@ class StorageService {
   /// Creates an in-memory fallback instance for deterministic testing.
   factory StorageService.memory() => StorageService._(null);
 
-  String? _readString(String key) => _prefs?.getString(key) ?? _memoryFallback[key];
+  String? _readString(String key) {
+    final String? value = _prefs?.getString(key) ?? _memoryFallback[key];
+    if (value != null && value.isNotEmpty) {
+      _lastWrittenJson[key] = value;
+    }
+    return value;
+  }
 
   Future<void> _writeString(String key, String value) async {
+    if (_lastWrittenJson[key] == value) return;
+    _lastWrittenJson[key] = value;
     _memoryFallback[key] = value;
     await _prefs?.setString(key, value);
   }
 
   Future<void> _removeKey(String key) async {
+    _lastWrittenJson.remove(key);
     _memoryFallback.remove(key);
     await _prefs?.remove(key);
   }
@@ -100,7 +111,15 @@ class StorageService {
 
   Future<void> saveAccountState(AccountState state) async {
     try {
-      await _writeString(_accountKey, jsonEncode(state.toJson()));
+      final AccountState boundedState =
+          state.visitHistory.length > maxStoredVisitHistory
+              ? state.copyWith(
+                  visitHistory: state.visitHistory
+                      .take(maxStoredVisitHistory)
+                      .toList(growable: false),
+                )
+              : state;
+      await _writeString(_accountKey, jsonEncode(boundedState.toJson()));
     } catch (_) {
       // Ignore storage write errors.
     }

@@ -12,7 +12,9 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterFragmentActivity() {
     private val channelName = "com.imkjkn.mobile_jkn_lansia/medication_alarm"
+    private val soundChannelName = "com.imkjkn.mobile_jkn_lansia/elder_sound"
     private var alarmChannel: MethodChannel? = null
+    private var soundChannel: MethodChannel? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingLaunchTab: String? = null
 
@@ -49,6 +51,24 @@ class MainActivity : FlutterFragmentActivity() {
 
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
         alarmChannel = channel
+
+        val elderSoundChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, soundChannelName)
+        soundChannel = elderSoundChannel
+        elderSoundChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "playCue" -> {
+                    val kind = call.argument<String>("kind") ?: "tap"
+                    val strength = call.argument<String>("strength") ?: "lembut"
+                    val playSound = call.argument<Boolean>("playSound") ?: true
+                    if (playSound) {
+                        ElderSoundPlayer.playCue(kind)
+                    }
+                    ElderSoundPlayer.vibrate(applicationContext, kind, strength)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
 
         MedicationAlarmHelper.onMedicationTakenLive = { medId ->
             runOnUiThread {
@@ -148,6 +168,8 @@ class MainActivity : FlutterFragmentActivity() {
         MedicationAlarmHelper.onMedicationTakenLive = null
         alarmChannel?.setMethodCallHandler(null)
         alarmChannel = null
+        soundChannel?.setMethodCallHandler(null)
+        soundChannel = null
         super.onDestroy()
     }
 }

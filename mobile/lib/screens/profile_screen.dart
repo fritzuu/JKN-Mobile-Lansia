@@ -6,11 +6,13 @@ import '../theme/jkn_theme.dart';
 import '../widgets/accessible_button.dart';
 import '../widgets/elder_nav_row.dart';
 import '../widgets/elder_section_card.dart';
+import '../widgets/faskes_sync_card.dart';
 import '../widgets/status_badge.dart';
 
 /// Profile & Family Switcher Tab using unified tokens, [ElderSectionCard],
 /// [ElderNavRow], tabular figures, and overflow-safe [Wrap] family switcher.
-class ProfileScreen extends StatelessWidget {
+/// Technical portal sync/demo tools are tucked inside a collapsed companion drawer at the bottom.
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
     super.key,
     required this.controller,
@@ -23,7 +25,16 @@ class ProfileScreen extends StatelessWidget {
   final VoidCallback onOpenRegister;
 
   @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  bool _showCompanionTools = false;
+
+  @override
   Widget build(BuildContext context) {
+    final JknController controller = widget.controller;
+    final JknPalette palette = widget.palette;
     final Patient active = controller.patient;
     final List<Patient> members = controller.account.familyMembers;
 
@@ -149,6 +160,48 @@ class ProfileScreen extends StatelessWidget {
           palette: palette,
           onTap: controller.openElderSettings,
         ),
+        SizedBox(height: palette.itemSpacing),
+        Material(
+          color: palette.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(palette.controlRadius),
+            side: BorderSide(
+              color: palette.border,
+              width: palette.borderWidth,
+            ),
+          ),
+          child: SwitchListTile(
+            key: const Key('profile-auto-voice-toggle'),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 4,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(palette.controlRadius),
+            ),
+            secondary: CircleAvatar(
+              backgroundColor: palette.surfaceSoft,
+              child: Icon(
+                controller.prefs.autoVoice
+                    ? Icons.volume_up_rounded
+                    : Icons.volume_off_rounded,
+                color: palette.primaryBlue,
+              ),
+            ),
+            title: Text(
+              'Bacakan Layar Otomatis',
+              style: palette.bodyStyle(16).copyWith(fontWeight: FontWeight.w800),
+            ),
+            subtitle: Text(
+              controller.prefs.autoVoice
+                  ? 'Panduan suara otomatis dibacakan tiap buka layar. Tombol Dengarkan tetap tersedia.'
+                  : 'Layar hening saat dibuka. Tekan tombol Dengarkan kapan saja bila butuh suara.',
+              style: palette.mutedStyle(14),
+            ),
+            value: controller.prefs.autoVoice,
+            onChanged: controller.setAutoVoice,
+          ),
+        ),
         SizedBox(height: palette.sectionSpacing),
 
         AccessibleButton(
@@ -156,7 +209,7 @@ class ProfileScreen extends StatelessWidget {
           icon: Icons.person_add_alt_1_rounded,
           palette: palette,
           variant: AccessibleButtonVariant.emerald,
-          onPressed: onOpenRegister,
+          onPressed: widget.onOpenRegister,
         ),
         SizedBox(height: palette.itemSpacing),
         AccessibleButton(
@@ -167,6 +220,30 @@ class ProfileScreen extends StatelessWidget {
           variant: AccessibleButtonVariant.secondary,
           onPressed: controller.logout,
         ),
+        SizedBox(height: palette.sectionSpacing),
+
+        ElderNavRow(
+          key: const Key('profile-demo-settings-toggle'),
+          title: 'Pengaturan Pendamping & Demo',
+          subtitle: _showCompanionTools
+              ? 'Tutup koneksi portal faskes & mode offline'
+              : 'Koneksi portal faskes atau uji coba offline (opsional)',
+          icon: _showCompanionTools
+              ? Icons.expand_less_rounded
+              : Icons.settings_suggest_rounded,
+          iconBg: palette.surfaceSoft,
+          iconColor: palette.textSecondary,
+          palette: palette,
+          onTap: () =>
+              setState(() => _showCompanionTools = !_showCompanionTools),
+        ),
+        if (_showCompanionTools) ...<Widget>[
+          SizedBox(height: palette.itemSpacing),
+          FaskesSyncCard(
+            controller: controller,
+            palette: palette,
+          ),
+        ],
       ],
     );
   }

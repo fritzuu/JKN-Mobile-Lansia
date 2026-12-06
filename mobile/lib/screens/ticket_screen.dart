@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../data/mock_patient_data.dart';
 import '../models/jkn_models.dart';
+import '../services/faskes_sync_service.dart';
 import '../state/jkn_controller.dart';
 import '../theme/jkn_theme.dart';
 import '../widgets/accessible_button.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/doctor_outcome_panel.dart';
 import '../widgets/elder_section_card.dart';
 import '../widgets/elder_segmented_tabs.dart';
+import '../widgets/queue_type_selector.dart';
 import '../widgets/status_badge.dart';
 
 /// 3-in-1 Clinical Care Hub (Tiket, Obat Harian, Riwayat) using standardized
@@ -61,14 +64,7 @@ class _TicketScreenState extends State<TicketScreen> {
 
   void _selectSubTab(int next) {
     setState(() => _subTab = next);
-    if (widget.controller.prefs.autoVoice) {
-      final String label = switch (next) {
-        0 => 'Bagian Tiket Antrean.',
-        1 => 'Bagian Obat Harian. Masih ada ${widget.controller.pendingMedicationCount} obat belum diminum.',
-        _ => 'Bagian Riwayat Kunjungan dan Obat BPJS.',
-      };
-      widget.controller.speak(label);
-    }
+    widget.controller.setTicketSubTab(next);
   }
 
   @override
@@ -110,7 +106,8 @@ class _TicketScreenState extends State<TicketScreen> {
 
   Widget _buildTicketTab(BuildContext context, JknPalette palette) {
     final QueueTicket? ticket = widget.controller.activeTicket;
-    final FacilityOption referralFacility = widget.controller.availableFacilities.first;
+    final ReferralRecord? activeReferral = widget.controller.activeReferral;
+    final FollowUpSchedule? activeFollowUp = widget.controller.activeFollowUp;
 
     if (ticket == null) {
       return Column(
@@ -133,87 +130,165 @@ class _TicketScreenState extends State<TicketScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Tekan tombol di bawah untuk mendaftar antrean dalam 2 langkah mudah.',
+                  'Tekan tombol biru di bawah untuk mendaftar antrean Klinik Saya, Rumah Sakit Rujukan, atau Kantor BPJS.',
                   style: palette.mutedStyle(16),
                 ),
                 SizedBox(height: palette.sectionSpacing),
                 AccessibleButton(
+                  key: const Key('ticket-empty-book-button'),
                   label: 'Ambil Antrean Sekarang',
                   icon: Icons.event_available_rounded,
                   palette: palette,
                   variant: AccessibleButtonVariant.primary,
                   onPressed: () =>
-                      widget.controller.openSubScreen(SubScreen.daftarAntrean),
+                      showQueueTypeSheet(context, widget.controller, palette),
                 ),
               ],
             ),
           ),
           SizedBox(height: palette.sectionSpacing),
 
-          ElderSectionCard(
-            palette: palette,
-            borderColor: palette.primaryBlue,
-            borderWidth: palette.activeBorderWidth,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                StatusBadge(
-                  label: 'Surat Rujukan Aktif',
-                  palette: palette,
-                  tone: StatusTone.success,
-                ),
-                SizedBox(height: palette.itemSpacing + 2),
-                Text(referralFacility.namaFasilitas, style: palette.cardTitleStyle),
-                const SizedBox(height: 2),
-                Text(
-                  referralFacility.namaPoli,
-                  style: palette.bodyStyle(16).copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: palette.primaryBlue,
-                      ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Nomor Rujukan: ${referralFacility.nomorRujukan ?? "-"}',
-                  style: palette.tabularNumberStyle(
-                    baseSize: 16,
-                    weight: FontWeight.w700,
-                    color: palette.textSecondary,
+          if (activeFollowUp != null) ...<Widget>[
+            ElderSectionCard(
+              key: const Key('ticket-followup-schedule-card'),
+              palette: palette,
+              backgroundColor: palette.warmAntiGlare
+                  ? palette.surfaceSoft
+                  : const Color(0xFFECFDF5),
+              borderColor: palette.emerald,
+              borderWidth: palette.activeBorderWidth,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  StatusBadge(
+                    label: 'Jadwal Kontrol Ulang Tersedia',
+                    palette: palette,
+                    tone: StatusTone.success,
+                    icon: Icons.event_repeat_rounded,
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Status: ${referralFacility.berlakuSampai ?? "Rujukan aktif 90 hari"}',
-                  style: palette.bodyStyle(16).copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: palette.emerald,
-                      ),
-                ),
-                SizedBox(height: palette.itemSpacing + 2),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: palette.warmAntiGlare
-                        ? palette.surfaceSoft
-                        : const Color(0xFFECFDF5),
-                    borderRadius: BorderRadius.circular(palette.controlRadius),
-                    border: Border.all(
-                      color: palette.emerald,
-                      width: palette.borderWidth,
-                    ),
+                  SizedBox(height: palette.itemSpacing + 2),
+                  Text(activeFollowUp.rumahSakitTujuan,
+                      style: palette.cardTitleStyle),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${activeFollowUp.poliSpesialis} • ${activeFollowUp.dokterSpesialis}',
+                    style: palette.bodyStyle(15).copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: palette.primaryBlue,
+                        ),
                   ),
-                  child: Text(
-                    'Surat rujukan masih aktif dan aman digunakan untuk kontrol rutin.',
+                  const SizedBox(height: 6),
+                  Text(
+                    'Jadwal Kontrol: ${activeFollowUp.tanggalKontrolLabel} (${activeFollowUp.jamKontrol})',
                     style: palette.bodyStyle(16).copyWith(
                           fontWeight: FontWeight.w800,
                           color: palette.emerald,
                         ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 4),
+                  Text(activeFollowUp.catatanDokter, style: palette.mutedStyle(15)),
+                  SizedBox(height: palette.sectionSpacing),
+                  AccessibleButton(
+                    key: const Key('ticket-book-followup-button'),
+                    label: 'Daftar Kontrol Ulang Sekarang',
+                    icon: Icons.event_available_rounded,
+                    palette: palette,
+                    variant: AccessibleButtonVariant.emerald,
+                    onPressed: () => widget.controller.openSubScreen(
+                      SubScreen.daftarAntrean,
+                      queueFlow: QueueFlowType.fkrtl,
+                      prefillFollowUp: true,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+            SizedBox(height: palette.sectionSpacing),
+          ],
+
+          if (activeReferral != null)
+            ElderSectionCard(
+              key: const Key('ticket-active-referral-card'),
+              palette: palette,
+              borderColor: palette.primaryBlue,
+              borderWidth: palette.activeBorderWidth,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  StatusBadge(
+                    label: 'Surat Rujukan Aktif • Berlaku 3 Bulan',
+                    palette: palette,
+                    tone: StatusTone.success,
+                  ),
+                  SizedBox(height: palette.itemSpacing + 2),
+                  Text(activeReferral.rumahSakitTujuan,
+                      style: palette.cardTitleStyle),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${activeReferral.poliSpesialis} • ${activeReferral.dokterSpesialis}',
+                    style: palette.bodyStyle(16).copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: palette.primaryBlue,
+                        ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Nomor Rujukan: ${activeReferral.nomorRujukan}',
+                    style: palette.tabularNumberStyle(
+                      baseSize: 16,
+                      weight: FontWeight.w700,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Rujukan dari: ${activeReferral.faskesPerujuk}',
+                    style: palette.mutedStyle(15),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Berlaku 3 bulan s/d ${activeReferral.tanggalKedaluwarsaLabel} (Sisa ${activeReferral.remainingDaysAt(DateTime.now())} hari)',
+                    style: palette.bodyStyle(15).copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: palette.emerald,
+                        ),
+                  ),
+                  SizedBox(height: palette.itemSpacing + 4),
+                  AccessibleButton(
+                    key: const Key('ticket-book-referral-button'),
+                    label: 'Ambil Antrean Rumah Sakit',
+                    icon: Icons.local_hospital_rounded,
+                    palette: palette,
+                    variant: AccessibleButtonVariant.primary,
+                    onPressed: () => widget.controller.openSubScreen(
+                      SubScreen.daftarAntrean,
+                      queueFlow: QueueFlowType.fkrtl,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            ElderSectionCard(
+              key: const Key('ticket-no-referral-card'),
+              palette: palette,
+              borderColor: palette.border,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  StatusBadge(
+                    label: 'Belum Ada Surat Rujukan Aktif',
+                    palette: palette,
+                    tone: StatusTone.neutral,
+                  ),
+                  SizedBox(height: palette.itemSpacing),
+                  Text(
+                    'Rujukan ke Rumah Sakit hanya diterbitkan setelah pemeriksaan oleh dokter di Klinik Anda (${widget.controller.patient.faskesPertama}).',
+                    style: palette.mutedStyle(15),
+                  ),
+                ],
+              ),
+            ),
         ],
       );
     }
@@ -227,25 +302,40 @@ class _TicketScreenState extends State<TicketScreen> {
             backgroundColor: palette.emerald,
             borderColor: const Color(0xFF023E2E),
             borderWidth: palette.activeBorderWidth,
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                const Icon(Icons.notifications_active_rounded, color: Colors.white, size: 32),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        'Giliran Anda Sekarang!',
-                        style: palette.sectionTitleStyle.copyWith(color: Colors.white),
+                Row(
+                  children: <Widget>[
+                    const Icon(Icons.notifications_active_rounded, color: Colors.white, size: 32),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            'Giliran Anda Sekarang!',
+                            style: palette.sectionTitleStyle.copyWith(color: Colors.white),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Silakan menuju ruang periksa ${ticket.namaPoli}.',
+                            style: palette.bodyStyle(16).copyWith(color: Colors.white),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Silakan menuju ruang periksa ${ticket.namaPoli}.',
-                        style: palette.bodyStyle(16).copyWith(color: Colors.white),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ElderCompactButton(
+                  key: const Key('ticket-replay-call-button'),
+                  label: 'Ulangi Panggilan',
+                  icon: Icons.campaign_rounded,
+                  palette: palette,
+                  fullWidth: true,
+                  tone: ElderCompactTone.neutral,
+                  onPressed: widget.controller.replayCalledTicketAnnouncement,
                 ),
               ],
             ),
@@ -313,34 +403,6 @@ class _TicketScreenState extends State<TicketScreen> {
               ),
               SizedBox(height: palette.itemSpacing + 4),
 
-              ValueListenableBuilder<bool>(
-                valueListenable: widget.controller.speakingNotifier,
-                builder: (_, bool speaking, _) {
-                  return AccessibleButton(
-                    label: speaking
-                        ? 'Hentikan Suara Tiket'
-                        : 'Bacakan Tiket dengan Suara',
-                    icon: speaking
-                        ? Icons.stop_circle_rounded
-                        : Icons.volume_up_rounded,
-                    palette: palette,
-                    variant: speaking
-                        ? AccessibleButtonVariant.amber
-                        : AccessibleButtonVariant.secondary,
-                    onPressed: () {
-                      if (speaking) {
-                        widget.controller.stopVoice();
-                      } else {
-                        widget.controller.speak(
-                          'Tiket antrean Anda aktif atas nama ${ticket.namaPasien}. Nomor antrean ${ticket.nomorAntrean} di ${ticket.namaFasilitas}, ${ticket.namaPoli}. Jadwal ${ticket.tanggalLengkap}, perkiraan dipanggil pukul ${ticket.perkiraanDipanggil}.',
-                        );
-                      }
-                    },
-                  );
-                },
-              ),
-              SizedBox(height: palette.itemSpacing + 4),
-
               Text(ticket.namaFasilitas, style: palette.cardTitleStyle),
               const SizedBox(height: 2),
               Text(
@@ -366,8 +428,21 @@ class _TicketScreenState extends State<TicketScreen> {
                 text: '${ticket.tanggalLengkap} • Perkiraan: ${ticket.perkiraanDipanggil}',
                 palette: palette,
               ),
+              if (ticket.tenagaMedis.isNotEmpty)
+                _IconLine(
+                  icon: Icons.medical_services_outlined,
+                  text: 'Dokter / Petugas: ${ticket.tenagaMedis}',
+                  palette: palette,
+                ),
+              if (ticket.nomorRujukan != null)
+                _IconLine(
+                  icon: Icons.assignment_outlined,
+                  text:
+                      'Rujukan: ${ticket.nomorRujukan}${ticket.berlakuSampai != null ? " • ${ticket.berlakuSampai}" : ""}',
+                  palette: palette,
+                ),
               Text(
-                'Keperluan: ${ticket.keluhan}',
+                'Keperluan / Keluhan: ${ticket.keluhan}',
                 style: palette.mutedStyle(16),
               ),
             ],
@@ -376,6 +451,7 @@ class _TicketScreenState extends State<TicketScreen> {
         SizedBox(height: palette.sectionSpacing),
 
         ElderSectionCard(
+          key: const Key('ticket-passive-status-card'),
           palette: palette,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -388,42 +464,88 @@ class _TicketScreenState extends State<TicketScreen> {
                 children: <Widget>[
                   Text('Status Giliran', style: palette.cardTitleStyle),
                   StatusBadge(
-                    label: 'Sisa ${ticket.sisaAntrean} pasien',
+                    label: ticket.statusTahap == QueueStatusStep.dipanggil
+                        ? 'Giliran Anda Dipanggil'
+                        : 'Sisa ${ticket.sisaAntrean} pasien',
                     palette: palette,
-                    tone: StatusTone.info,
+                    tone: ticket.statusTahap == QueueStatusStep.dipanggil
+                        ? StatusTone.success
+                        : StatusTone.info,
                   ),
                 ],
               ),
               SizedBox(height: palette.itemSpacing + 2),
               _StepIndicatorRow(current: ticket.statusTahap, palette: palette),
-              SizedBox(height: palette.itemSpacing + 4),
-              if (ticket.statusTahap != QueueStatusStep.dipanggil)
-                AccessibleButton(
-                  key: const Key('ticket-advance-status-button'),
-                  label: ticket.statusTahap == QueueStatusStep.terdaftar
-                      ? 'Saya Sudah Tiba di Klinik'
-                      : 'Lihat Giliran Berikutnya',
-                  icon: Icons.directions_walk_rounded,
-                  palette: palette,
-                  variant: AccessibleButtonVariant.emerald,
-                  onPressed: widget.controller.advanceQueueStep,
-                )
-              else
-                AccessibleButton(
-                  label: 'Tiba di Ruang Dokter',
-                  icon: Icons.check_circle_rounded,
-                  palette: palette,
-                  variant: AccessibleButtonVariant.emerald,
-                  onPressed: () {
-                    widget.controller.speak(
-                      'Silakan masuk ke ruang periksa ${ticket.namaPoli}.',
+              SizedBox(height: palette.itemSpacing + 2),
+              Text(
+                ticket.statusTahap == QueueStatusStep.dipanggil
+                    ? 'Nomor antrean Anda sedang dipanggil oleh petugas ${ticket.namaFasilitas}. Silakan menuju ruang periksa ${ticket.namaPoli}.'
+                    : 'Anda tidak perlu menekan tombol apa pun di HP. Status akan otomatis berubah hijau saat petugas ${ticket.namaFasilitas} memanggil nomor Anda.',
+                style: palette.mutedStyle(15),
+              ),
+              SizedBox(height: palette.itemSpacing),
+              ValueListenableBuilder<SyncConnectionState>(
+                valueListenable: widget.controller.syncConnectionNotifier,
+                builder: (_, SyncConnectionState syncState, _) {
+                  if (!widget.controller.prefs.syncEnabled) {
+                    return const SizedBox.shrink();
+                  }
+                  if (syncState == SyncConnectionState.connected) {
+                    return StatusBadge(
+                      label: 'Terhubung otomatis ke ${ticket.namaFasilitas}',
+                      palette: palette,
+                      tone: StatusTone.success,
+                      icon: Icons.check_circle_outline_rounded,
                     );
-                  },
-                ),
+                  }
+                  if (syncState == SyncConnectionState.connecting) {
+                    return StatusBadge(
+                      label: 'Menyambungkan antrean live...',
+                      palette: palette,
+                      tone: StatusTone.info,
+                      icon: Icons.sync_rounded,
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      StatusBadge(
+                        label: 'Antrean live belum tersambung ke laptop',
+                        palette: palette,
+                        tone: StatusTone.warning,
+                        icon: Icons.wifi_off_rounded,
+                      ),
+                      const SizedBox(height: 8),
+                      ElderCompactButton(
+                        key: const Key('ticket-reconnect-sync-button'),
+                        label: 'Sambungkan Ulang Antrean Live',
+                        icon: Icons.refresh_rounded,
+                        palette: palette,
+                        fullWidth: true,
+                        tone: ElderCompactTone.primarySoft,
+                        onPressed: () {
+                          widget.controller.faskesSync.ensureAlive(
+                            forceRefresh: true,
+                          );
+                        },
+                      ),
+                    ],
+                  );
+                },
+              ),
             ],
           ),
         ),
         SizedBox(height: palette.sectionSpacing),
+
+        if (widget.controller.prefs.offlineDoctorSim) ...<Widget>[
+          DoctorOutcomePanel(
+            ticket: ticket,
+            controller: widget.controller,
+            palette: palette,
+          ),
+          SizedBox(height: palette.sectionSpacing),
+        ],
 
         ElderSectionCard(
           palette: palette,
@@ -968,20 +1090,17 @@ class _StepIndicatorRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final int activeIdx = switch (current) {
-      QueueStatusStep.terdaftar => 0,
-      QueueStatusStep.menuju => 1,
-      QueueStatusStep.dipanggil => 2,
-    };
-    const List<String> labels = <String>['1. Terdaftar', '2. Sudah Tiba', '3. Dipanggil'];
+    final bool isCalled = current == QueueStatusStep.dipanggil;
+    final int activeIdx = isCalled ? 1 : 0;
+    const List<String> labels = <String>['1. Tiket Terdaftar', '2. Dipanggil Petugas'];
 
     if (palette.isJumbo || palette.isEkstra) {
       return Column(
-        children: List<Widget>.generate(3, (int i) {
+        children: List<Widget>.generate(2, (int i) {
           final bool isCur = i == activeIdx;
-          final bool passed = i < activeIdx;
+          final bool passed = i < activeIdx || (i == 1 && isCalled);
           return Padding(
-            padding: EdgeInsets.only(bottom: i < 2 ? palette.itemSpacing - 2 : 0),
+            padding: EdgeInsets.only(bottom: i == 0 ? palette.itemSpacing - 2 : 0),
             child: _StepTile(
               label: labels[i],
               isCur: isCur,
@@ -995,12 +1114,12 @@ class _StepIndicatorRow extends StatelessWidget {
     }
 
     return Row(
-      children: List<Widget>.generate(3, (int i) {
+      children: List<Widget>.generate(2, (int i) {
         final bool isCur = i == activeIdx;
-        final bool passed = i < activeIdx;
+        final bool passed = i < activeIdx || (i == 1 && isCalled);
         return Expanded(
           child: Padding(
-            padding: EdgeInsets.only(right: i < 2 ? 8 : 0),
+            padding: EdgeInsets.only(right: i == 0 ? 8 : 0),
             child: _StepTile(
               label: labels[i],
               isCur: isCur,

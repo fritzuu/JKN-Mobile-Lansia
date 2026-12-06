@@ -23,6 +23,8 @@ class NotificationsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final QueueTicket? ticket = controller.activeTicket;
+    final ReferralRecord? activeReferral = controller.activeReferral;
+    final FollowUpSchedule? activeFollowUp = controller.activeFollowUp;
     final List<MedicationItem> pendingMeds = controller.account.medications
         .where((MedicationItem m) => !m.sudahDiminum)
         .toList();
@@ -66,43 +68,100 @@ class NotificationsScreen extends StatelessWidget {
                   icon: Icons.alarm_on_rounded,
                 ),
               ],
-              SizedBox(height: palette.itemSpacing + 2),
-              ValueListenableBuilder<bool>(
-                valueListenable: controller.speakingNotifier,
-                builder: (_, bool speaking, _) {
-                  return ElderCompactButton(
-                    key: const Key('notif-speak-all-button'),
-                    label: speaking
-                        ? 'Hentikan Suara Pengingat'
-                        : 'Bacakan Pengingat Hari Ini',
-                    icon: speaking
-                        ? Icons.stop_circle_rounded
-                        : Icons.volume_up_rounded,
-                    palette: palette,
-                    fullWidth: true,
-                    tone: speaking
-                        ? ElderCompactTone.amberSoft
-                        : ElderCompactTone.primarySoft,
-                    onPressed: () {
-                      if (speaking) {
-                        controller.stopVoice();
-                        return;
-                      }
-                      final String ticketSpeech = ticket == null
-                          ? ''
-                          : 'Anda punya tiket aktif nomor ${ticket.nomorAntrean} di ${ticket.namaFasilitas}, perkiraan pukul ${ticket.perkiraanDipanggil}. ';
-                      final String medSpeech = pendingMeds.isEmpty
-                          ? 'Semua obat rutin hari ini sudah diminum.'
-                          : 'Ada ${pendingMeds.length} obat yang belum diminum hari ini, yaitu ${pendingMeds.map((MedicationItem m) => m.namaObat).join(", ")}.';
-                      controller.speak('$ticketSpeech$medSpeech');
-                    },
-                  );
-                },
-              ),
             ],
           ),
         ),
         SizedBox(height: palette.sectionSpacing),
+
+        if (activeFollowUp != null) ...<Widget>[
+          ElderSectionCard(
+            key: const Key('notif-followup-card'),
+            palette: palette,
+            backgroundColor: palette.warmAntiGlare
+                ? palette.surfaceSoft
+                : const Color(0xFFECFDF5),
+            borderColor: palette.emerald,
+            borderWidth: palette.activeBorderWidth,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                StatusBadge(
+                  label: 'Jadwal Kontrol Ulang Otomatis',
+                  palette: palette,
+                  tone: StatusTone.success,
+                  icon: Icons.event_repeat_rounded,
+                ),
+                SizedBox(height: palette.itemSpacing),
+                Text(
+                  '${activeFollowUp.rumahSakitTujuan} (${activeFollowUp.poliSpesialis})',
+                  style: palette.cardTitleStyle,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Jadwal: ${activeFollowUp.tanggalKontrolLabel} • ${activeFollowUp.jamKontrol}',
+                  style: palette.bodyStyle(15).copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: palette.emerald,
+                      ),
+                ),
+                const SizedBox(height: 4),
+                Text(activeFollowUp.catatanDokter, style: palette.mutedStyle(14)),
+                SizedBox(height: palette.itemSpacing + 2),
+                AccessibleButton(
+                  key: const Key('notif-book-followup-button'),
+                  label: 'Daftar Kontrol Ulang',
+                  icon: Icons.event_available_rounded,
+                  palette: palette,
+                  variant: AccessibleButtonVariant.emerald,
+                  onPressed: () => controller.openSubScreen(
+                    SubScreen.daftarAntrean,
+                    queueFlow: QueueFlowType.fkrtl,
+                    prefillFollowUp: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(height: palette.sectionSpacing),
+        ] else if (activeReferral != null && ticket == null) ...<Widget>[
+          ElderSectionCard(
+            key: const Key('notif-referral-card'),
+            palette: palette,
+            borderColor: palette.primaryBlue,
+            borderWidth: palette.activeBorderWidth,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                StatusBadge(
+                  label: 'Rujukan Aktif Faskes 1 (Berlaku 3 Bulan)',
+                  palette: palette,
+                  tone: StatusTone.info,
+                  icon: Icons.local_hospital_rounded,
+                ),
+                SizedBox(height: palette.itemSpacing),
+                Text(activeReferral.rumahSakitTujuan, style: palette.cardTitleStyle),
+                const SizedBox(height: 4),
+                Text(
+                  '${activeReferral.poliSpesialis} • Berlaku s/d ${activeReferral.tanggalKedaluwarsaLabel}',
+                  style: palette.mutedStyle(15),
+                ),
+                SizedBox(height: palette.itemSpacing + 2),
+                AccessibleButton(
+                  key: const Key('notif-book-referral-button'),
+                  label: 'Ambil Antrean RS Rujukan',
+                  icon: Icons.arrow_forward_rounded,
+                  palette: palette,
+                  variant: AccessibleButtonVariant.primary,
+                  onPressed: () => controller.openSubScreen(
+                    SubScreen.daftarAntrean,
+                    queueFlow: QueueFlowType.fkrtl,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(height: palette.sectionSpacing),
+        ],
 
         if (ticket != null) ...<Widget>[
           ElderSectionCard(

@@ -194,13 +194,164 @@ List<FacilityOption> buildFacilitiesForPatient(Patient patient) {
       judulSederhana: 'Dokter Keluarga / Klinik Utama',
       subjudulJargonLama: 'Klinik utama atau dokter keluarga untuk periksa rutin',
       namaFasilitas: patient.faskesPertama,
-      namaPoli: 'Dokter Umum — Pemeriksaan & Resep',
+      namaPoli: 'Poli Umum — Pemeriksaan & Resep',
       alamat: '${patient.alamatFaskes} • Telp: ${patient.teleponFaskes}',
-      hariIniTutup: true,
-      jamBuka: ['Pagi (08:00 - 11:30)', 'Sore (16:00 - 19:00)'],
+      hariIniTutup: false,
+      jamBuka: ['Pagi (08:00 - 11:30)', 'Siang (13:00 - 15:30)'],
     ),
   ];
 }
+
+const List<String> fktpPoliOptions = <String>[
+  'Poli Umum',
+  'Poli Lansia & Penyakit Kronis (Prolanis)',
+  'Poli Gigi',
+];
+
+const List<String> fktpScheduleOptions = <String>[
+  'Pagi (08:00 - 11:30 WIB)',
+  'Siang (13:00 - 15:30 WIB)',
+];
+
+List<String> getFktpDoctorsFor(String faskesName, String poli) {
+  final String normalizedFaskes = faskesName.toUpperCase();
+  if (poli == 'Poli Gigi') {
+    if (normalizedFaskes.contains('PUSKESMAS BAKI')) {
+      return const <String>['drg. Kartika Sari', 'drg. Bima Pratama'];
+    }
+    return const <String>['drg. Nindita Putri', 'drg. Hendra Wijaya'];
+  }
+  if (normalizedFaskes.contains('PUSKESMAS BAKI')) {
+    return const <String>['dr. Wahyu Nugroho', 'dr. Dewi Anggraini'];
+  }
+  if (normalizedFaskes.contains('SENTOSA')) {
+    return const <String>['dr. Bambang Sutrisno', 'dr. Anisa Rahma'];
+  }
+  return const <String>['dr. Salman Al Faris', 'dr. Ratna Dewi'];
+}
+
+const ReferralHospitalOption _rsOenSoloBaru = ReferralHospitalOption(
+  id: 'rs-oen-solo-baru',
+  nama: 'RS DR. OEN SOLO BARU',
+  alamat: 'Jl. Kompleks Perumahan Solo Baru, Grogol, Sukoharjo',
+  spesialis: <SpecialistDoctorOption>[
+    SpecialistDoctorOption(
+      id: 'sp-oen-saraf',
+      poli: 'Poli Saraf',
+      dokter: 'dr. Hendro Wijaya, Sp.N',
+      jamPraktik: <String>['Pagi (08:00 - 11:00 WIB)', 'Siang (13:00 - 15:00 WIB)'],
+    ),
+    SpecialistDoctorOption(
+      id: 'sp-oen-dalam',
+      poli: 'Poli Penyakit Dalam',
+      dokter: 'dr. Arif Wibowo, Sp.PD',
+      jamPraktik: <String>['Pagi (08:30 - 11:30 WIB)', 'Siang (13:30 - 15:30 WIB)'],
+    ),
+    SpecialistDoctorOption(
+      id: 'sp-oen-jantung',
+      poli: 'Poli Jantung',
+      dokter: 'dr. Maya Kusuma, Sp.JP',
+      jamPraktik: <String>['Pagi (09:00 - 12:00 WIB)', 'Siang (14:00 - 16:00 WIB)'],
+    ),
+  ],
+);
+
+const ReferralHospitalOption _rsuIndriati = ReferralHospitalOption(
+  id: 'rs-indriati',
+  nama: 'RSU INDRIATI SOLO BARU',
+  alamat: 'Jl. Palem Raya, Langenharjo, Grogol, Sukoharjo',
+  spesialis: <SpecialistDoctorOption>[
+    SpecialistDoctorOption(
+      id: 'sp-ind-saraf',
+      poli: 'Poli Saraf',
+      dokter: 'dr. Bagus Santoso, Sp.N',
+      jamPraktik: <String>['Pagi (08:00 - 11:00 WIB)', 'Siang (13:00 - 15:00 WIB)'],
+    ),
+    SpecialistDoctorOption(
+      id: 'sp-ind-orthopedi',
+      poli: 'Poli Bedah Tulang / Ortopedi',
+      dokter: 'dr. Adi Nugraha, Sp.OT',
+      jamPraktik: <String>['Pagi (09:00 - 12:00 WIB)', 'Siang (13:30 - 15:30 WIB)'],
+    ),
+  ],
+);
+
+const ReferralHospitalOption _rsudSukoharjo = ReferralHospitalOption(
+  id: 'rsud-sukoharjo',
+  nama: 'RSUD IR. SOEKARNO SUKOHARJO',
+  alamat: 'Jl. Dr. Muwardi No. 71, Gayam, Sukoharjo',
+  spesialis: <SpecialistDoctorOption>[
+    SpecialistDoctorOption(
+      id: 'sp-skh-dalam',
+      poli: 'Poli Penyakit Dalam',
+      dokter: 'dr. Sri Mulyani, Sp.PD',
+      jamPraktik: <String>['Pagi (08:00 - 11:00 WIB)', 'Siang (12:30 - 14:30 WIB)'],
+    ),
+    SpecialistDoctorOption(
+      id: 'sp-skh-saraf',
+      poli: 'Poli Saraf',
+      dokter: 'dr. Yudha Pratama, Sp.N',
+      jamPraktik: <String>['Pagi (08:30 - 11:30 WIB)', 'Siang (13:00 - 15:00 WIB)'],
+    ),
+  ],
+);
+
+const ReferralHospitalOption _rsKasihIbu = ReferralHospitalOption(
+  id: 'rs-kasih-ibu',
+  nama: 'RS KASIH IBU SURAKARTA',
+  alamat: 'Jl. Brigjen Slamet Riyadi No. 404, Surakarta',
+  spesialis: <SpecialistDoctorOption>[
+    SpecialistDoctorOption(
+      id: 'sp-ki-mata',
+      poli: 'Poli Mata',
+      dokter: 'dr. Lina Hartono, Sp.M',
+      jamPraktik: <String>['Pagi (08:00 - 11:30 WIB)', 'Siang (13:00 - 15:00 WIB)'],
+    ),
+    SpecialistDoctorOption(
+      id: 'sp-ki-saraf',
+      poli: 'Poli Saraf',
+      dokter: 'dr. Fajar Prasetyo, Sp.N',
+      jamPraktik: <String>['Pagi (08:30 - 11:30 WIB)', 'Siang (13:30 - 15:30 WIB)'],
+    ),
+  ],
+);
+
+/// Restricts referral destination hospitals strictly to the partner network of [faskesName].
+List<ReferralHospitalOption> getReferralHospitalsForFktp(String faskesName) {
+  final String normalized = faskesName.toUpperCase();
+  if (normalized.contains('PUSKESMAS BAKI')) {
+    return const <ReferralHospitalOption>[_rsudSukoharjo, _rsOenSoloBaru];
+  }
+  if (normalized.contains('SENTOSA')) {
+    return const <ReferralHospitalOption>[_rsKasihIbu, _rsOenSoloBaru];
+  }
+  return const <ReferralHospitalOption>[_rsOenSoloBaru, _rsuIndriati];
+}
+
+const List<BranchOfficeOption> branchOfficeChoices = <BranchOfficeOption>[
+  BranchOfficeOption(
+    id: 'kc-surakarta',
+    nama: 'KANTOR CABANG SURAKARTA',
+    alamat: 'Jl. LU Adisucipto No. 129, Jajar, Laweyan, Surakarta',
+    layanan: <String>[
+      'Perubahan Data & Pindah Faskes',
+      'Aktivasi / Cetak Ulang Kartu JKN',
+      'Informasi & Pengaduan Kepesertaan',
+    ],
+    jamBuka: <String>['Pagi (08:00 - 11:30 WIB)', 'Siang (13:00 - 15:00 WIB)'],
+  ),
+  BranchOfficeOption(
+    id: 'kc-sukoharjo',
+    nama: 'KANTOR LAYANAN SUKOHARJO',
+    alamat: 'Jl. Jenderal Sudirman No. 199, Sukoharjo',
+    layanan: <String>[
+      'Perubahan Data & Pindah Faskes',
+      'Informasi & Pengaduan Kepesertaan',
+      'Pendaftaran Peserta Baru',
+    ],
+    jamBuka: <String>['Pagi (08:00 - 11:30 WIB)', 'Siang (13:00 - 15:00 WIB)'],
+  ),
+];
 
 const List<EmergencyContact> defaultEmergencyContacts = [
   EmergencyContact(
@@ -465,11 +616,39 @@ DayOption findDayOptionById(String dayId, bool hariIniTutup, {DateTime? now}) {
   return quick[1];
 }
 
+String formatIndonesianDateShort(DateTime date) {
+  final String monthName = _monthNamesId[date.month - 1];
+  return '${date.day} $monthName ${date.year}';
+}
+
+String toIsoDateOnly(DateTime date) {
+  final String m = date.month.toString().padLeft(2, '0');
+  final String d = date.day.toString().padLeft(2, '0');
+  return '${date.year}-$m-$d';
+}
+
+/// Resolves a [DateTime] for a `dayId` such as `hari-ini`, `besok`, `lusa`, or `tgl-YYYY-MM-DD`.
+DateTime resolveDateTimeFromDayId(String dayId, {DateTime? now}) {
+  final DateTime today = (now ?? DateTime.now()).toLocal();
+  final DateTime base = DateTime(today.year, today.month, today.day);
+  if (dayId == 'hari-ini') return base;
+  if (dayId == 'besok') return base.add(const Duration(days: 1));
+  if (dayId == 'lusa') return base.add(const Duration(days: 2));
+  if (dayId.startsWith('tgl-')) {
+    final DateTime? parsed = DateTime.tryParse(dayId.substring(4));
+    if (parsed != null) return DateTime(parsed.year, parsed.month, parsed.day);
+  }
+  return base.add(const Duration(days: 1));
+}
+
+String dayIdFromIsoDate(String isoDate) => 'tgl-$isoDate';
+
 const List<String> symptomChips = [
-  'Kontrol Rutin & Ambil Obat',
-  'Pemeriksaan Tekanan Darah / Gula',
-  'Pusing / Nyeri Sendi',
-  'Minta Surat Rujukan Baru',
+  'Tremor di tangan / kesemutan',
+  'Tangan kiri terasa lemah',
+  'Sakit perut / nyeri ulu hati',
+  'Pusing / tekanan darah tinggi',
+  'Kontrol gula darah & obat rutin',
 ];
 
 const List<FaqItem> simpleFaqs = [

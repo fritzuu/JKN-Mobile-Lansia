@@ -249,7 +249,7 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
         ElderChoiceCard(
           key: const Key('reg-helper-mandiri'),
           title: 'Saya Lansia Mengisi Sendiri',
-          subtitle: 'Panduan lebih pelan dengan tombol contoh data',
+          subtitle: 'Panduan pelan dengan tombol pengisi data contoh',
           icon: Icons.elderly_rounded,
           selected: _helperRole == RegistrationHelper.mandiri,
           palette: palette,
@@ -287,7 +287,7 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
         SizedBox(height: palette.itemSpacing),
         ElderCompactButton(
           key: const Key('reg-fill-sample-patient'),
-          label: 'Isi Contoh Data (Simulasi)',
+          label: 'Isi Data Contoh',
           icon: Icons.auto_fix_high_rounded,
           palette: palette,
           fullWidth: true,
@@ -399,7 +399,7 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
         SizedBox(height: palette.itemSpacing + 2),
         ElderCompactButton(
           key: const Key('reg-fill-sample-companion'),
-          label: 'Isi Contoh Kontak Keluarga (Simulasi)',
+          label: 'Isi Kontak Contoh',
           icon: Icons.auto_fix_high_rounded,
           palette: palette,
           fullWidth: true,
@@ -472,7 +472,7 @@ class _RegisterWizardScreenState extends State<RegisterWizardScreen> {
             Text('Buat PIN 6 Angka', style: palette.sectionTitleStyle),
             ElderCompactButton(
               key: const Key('reg-fill-sample-pin'),
-              label: 'Contoh PIN (Simulasi)',
+              label: 'Isi Contoh PIN',
               icon: Icons.auto_fix_high_rounded,
               palette: palette,
               tone: ElderCompactTone.primarySoft,
